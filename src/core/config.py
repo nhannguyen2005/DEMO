@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 KNOWN_FFMPEG_CANDIDATES: tuple[Path, ...] = (
     Path(r"D:\dowload\ffmpeg\bin\ffmpeg.exe"),
@@ -19,9 +19,11 @@ KNOWN_FFMPEG_CANDIDATES: tuple[Path, ...] = (
 class AppConfig(BaseModel):
     """Non-secret application settings persisted to data/config.json."""
 
-    projects_root: str = "projects"
-    cache_root: str = "cache"
-    data_root: str = "data"
+    model_config = ConfigDict(validate_assignment=True, str_strip_whitespace=True)
+
+    projects_root: str = Field(default="projects", min_length=1)
+    cache_root: str = Field(default="cache", min_length=1)
+    data_root: str = Field(default="data", min_length=1)
     ffmpeg_path: str = ""
     ffprobe_path: str = ""
     last_project_dir: str = ""

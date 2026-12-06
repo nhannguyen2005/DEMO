@@ -2,11 +2,33 @@
 
 from __future__ import annotations
 
+import pytest
+
 from src.ai.pacing import (
     normalize_spoken_vietnamese,
+    parse_pause_ms,
     parse_script_to_segments,
     segments_to_tagged_script,
 )
+
+
+@pytest.mark.parametrize(
+    ("raw_val", "unit", "expected_ms"),
+    [
+        pytest.param("0.4", "s", 400, id="seconds_decimal"),
+        pytest.param("1.5", None, 1500, id="default_seconds"),
+        pytest.param("650", "ms", 650, id="milliseconds"),
+        pytest.param("25", "s", 10000, id="clamped_max_10s"),
+    ],
+)
+def test_parse_pause_ms_conversions_and_clamping(
+    raw_val: str, unit: str | None, expected_ms: int
+) -> None:
+    assert parse_pause_ms(raw_val, unit) == expected_ms
+
+
+def test_parse_empty_script_returns_no_segments() -> None:
+    assert parse_script_to_segments("   \n\n  ") == []
 
 
 def test_normalize_spoken_vietnamese_cleans_markdown_and_symbols() -> None:

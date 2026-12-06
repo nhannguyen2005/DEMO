@@ -115,3 +115,4 @@ def parse_worker_output_line(line: str) -> WorkerResponse | WorkerProgressEvent 
             error=str(data.get("error", "")),
         )
     return None
+

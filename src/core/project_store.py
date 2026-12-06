@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import shutil
 import unicodedata
@@ -10,6 +11,8 @@ from pathlib import Path
 from src.core.config import atomic_write_text
 from src.core.models import AspectRatio, Project, utc_now_iso
 from src.core.secrets import redact_secrets
+
+logger = logging.getLogger("audio_story_studio.core.project_store")
 
 PROJECT_FILENAME = "project.json"
 GLOSSARY_FILENAME = "glossary.json"
@@ -107,8 +110,8 @@ class ProjectStore:
                     project, _ = self.load_project(project_file)
                     mtime = project_file.stat().st_mtime
                     found.append((mtime, project.name, child))
-                except Exception:
-                    continue
+                except Exception as exc:
+                    logger.warning("Skipping invalid project file %s: %s", project_file, exc)
         found.sort(key=lambda item: item[0], reverse=True)
         return [(name, pdir) for _, name, pdir in found]
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,6 +13,8 @@ from src.core.models import AspectRatio, Project
 from src.core.project_store import ProjectStore
 from src.core.secrets import SecretStore
 from src.tts.worker_client import WorkerManager
+
+logger = logging.getLogger("audio_story_studio.app.container")
 
 
 @dataclass
@@ -65,8 +67,10 @@ class AppContainer:
         if config.last_project_dir:
             last_dir = Path(config.last_project_dir)
             if last_dir.is_dir():
-                with contextlib.suppress(Exception):
+                try:
                     container.open_project(last_dir)
+                except Exception as exc:
+                    logger.warning("Could not auto-open last project %s: %s", last_dir, exc)
 
         return container
 

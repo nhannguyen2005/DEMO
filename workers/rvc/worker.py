@@ -6,6 +6,7 @@ import contextlib
 import gc
 import importlib.util
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,23 @@ def _detect_backends() -> list[str]:
     if importlib.util.find_spec("infer_rvc_python") is not None:
         found.append("infer_rvc_python")
     return found
+
+
+def _reset_peak_vram() -> None:
+    if importlib.util.find_spec("torch") is not None:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
+
+
+def _peak_vram_mib() -> float:
+    if importlib.util.find_spec("torch") is not None:
+        import torch
+
+        if torch.cuda.is_available():
+            return round(torch.cuda.max_memory_allocated() / (1024 * 1024), 1)
+    return 0.0
 
 
 def _clear_cuda_cache() -> None:
@@ -96,6 +114,12 @@ class RVCWorkerSession:
         index_rate = float(payload.get("index_rate", 0.5))
         protect = float(payload.get("protect", 0.33))
 
+        if not (-12 <= f0_up_key <= 12):
+            raise ValueError(f"f0_up_key phải nằm trong [-12, 12] (nhận {f0_up_key}).")
+        if not (0.0 <= index_rate <= 1.0):
+            raise ValueError(f"index_rate phải nằm trong [0.0, 1.0] (nhận {index_rate}).")
+        if not (0.0 <= protect <= 0.5):
+            raise ValueError(f"protect phải nằm trong [0.0, 0.5] (nhận {protect}).")
         if not input_wav.is_file():
             raise FileNotFoundError(f"Không tìm thấy audio đầu vào cho RVC: {input_wav}")
         if not model_path.is_file():
@@ -114,6 +138,8 @@ class RVCWorkerSession:
 
         output_wav.parent.mkdir(parents=True, exist_ok=True)
         device, _, _ = _detect_device()
+        _reset_peak_vram()
+        t0 = time.perf_counter()
 
         _emit(WorkerProgressEvent(id=req_id, percent=20, message="Đang nạp model RVC (.pth)...").to_json_line())
 
@@ -160,10 +186,15 @@ class RVCWorkerSession:
 
         info = sf.info(str(output_wav))
         duration_ms = int(round((info.frames / max(1, info.samplerate)) * 1000.0))
+        inference_ms = int(round((time.perf_counter() - t0) * 1000.0))
+        rtf = round(inference_ms / max(1, duration_ms), 3)
         return {
             "output_wav": str(output_wav),
             "sample_rate": int(info.samplerate),
             "duration_ms": duration_ms,
+            "inference_ms": inference_ms,
+            "rtf": rtf,
+            "peak_vram_mib": _peak_vram_mib(),
             "device": device,
         }
 

@@ -150,5 +150,17 @@ def test_real_rvc_and_zeroshot_worker_scripts_respond_to_ping_and_shutdown() -> 
         assert zs_info["worker"] == "tts_clone"
         assert "device" in zs_info
         assert manager.request("tts_clone", "unload", timeout_sec=10.0)["unloaded"] is True
+
+        # Input validation guards must fail fast before loading heavy models.
+        with pytest.raises(WorkerError, match="f0_up_key"):
+            manager.request("rvc", "convert", {"f0_up_key": 99}, timeout_sec=10.0)
+        with pytest.raises(WorkerError, match="speed"):
+            manager.request(
+                "tts_clone",
+                "synthesize",
+                {"text": "Xin chào", "speed": 9.5},
+                timeout_sec=10.0,
+            )
     finally:
         manager.shutdown_all()
+

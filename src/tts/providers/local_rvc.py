@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from src.tts.base import SynthesisRequest, SynthesisResult, TTSError, TTSProvide
 from src.tts.providers.edge_tts_provider import EDGE_DEFAULT_VOICES, EdgeTTSProvider
 from src.tts.stitcher import normalize_audio_to_wav
 from src.tts.worker_client import WorkerManager
+
+logger = logging.getLogger("audio_story_studio.tts.local_rvc")
 
 
 class LocalRVCTTSProvider:
@@ -92,6 +95,13 @@ class LocalRVCTTSProvider:
             audio_bytes = resolved_out.read_bytes()
             sr = int(result.get("sample_rate") or 48000)
             dur_ms = int(result.get("duration_ms") or 0)
+            logger.info(
+                "RVC converted segment (%dms audio in %sms, peak_vram=%s MiB, device=%s)",
+                dur_ms,
+                result.get("inference_ms", "?"),
+                result.get("peak_vram_mib", "?"),
+                result.get("device", "?"),
+            )
 
         # Preserve exact EdgeTTS WordBoundary timings (RVC is strictly frame-aligned 1:1 in time).
         return SynthesisResult(
@@ -101,3 +111,4 @@ class LocalRVCTTSProvider:
             duration_ms=dur_ms,
             word_timings=list(base_result.word_timings),
         )
+

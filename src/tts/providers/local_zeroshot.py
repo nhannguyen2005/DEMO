@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import tempfile
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from src.core.gpu_lock import GpuLock
 from src.tts.base import AudioFormat, SynthesisRequest, SynthesisResult, TTSError, VoiceInfo
 from src.tts.stitcher import measure_wav_duration_ms, normalize_audio_to_wav
 from src.tts.worker_client import WorkerManager
+
+logger = logging.getLogger("audio_story_studio.tts.local_zeroshot")
 
 ZEROSHOT_BACKENDS: tuple[VoiceInfo, ...] = (
     VoiceInfo(
@@ -193,6 +196,14 @@ class LocalZeroShotTTSProvider:
             audio_bytes = resolved_out.read_bytes()
             sr = int(result.get("sample_rate") or 24000)
             dur_ms = int(result.get("duration_ms") or 0)
+            logger.info(
+                "Zero-Shot (%s) synthesized segment (%dms audio in %sms, peak_vram=%s MiB, device=%s)",
+                backend,
+                dur_ms,
+                result.get("inference_ms", "?"),
+                result.get("peak_vram_mib", "?"),
+                result.get("device", "?"),
+            )
 
         return SynthesisResult(
             audio_bytes=audio_bytes,
@@ -200,3 +211,4 @@ class LocalZeroShotTTSProvider:
             sample_rate=sr,
             duration_ms=dur_ms,
         )
+

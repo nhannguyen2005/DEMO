@@ -5,6 +5,7 @@ from __future__ import annotations
 import gc
 import importlib.util
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,23 @@ def _detect_backends() -> list[str]:
     if importlib.util.find_spec("TTS") is not None:
         found.append("xtts_v2")
     return found
+
+
+def _reset_peak_vram() -> None:
+    if importlib.util.find_spec("torch") is not None:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
+
+
+def _peak_vram_mib() -> float:
+    if importlib.util.find_spec("torch") is not None:
+        import torch
+
+        if torch.cuda.is_available():
+            return round(torch.cuda.max_memory_allocated() / (1024 * 1024), 1)
+    return 0.0
 
 
 def _clear_cuda_cache() -> None:
@@ -90,6 +108,8 @@ class ZeroShotWorkerSession:
 
         if not text:
             raise ValueError("Nội dung văn bản Zero-Shot TTS đang trống.")
+        if not (0.5 <= speed <= 2.0):
+            raise ValueError(f"speed phải nằm trong [0.5, 2.0] (nhận {speed}).")
         if not ref_wav.is_file():
             raise FileNotFoundError(f"Không tìm thấy file giọng mẫu tham chiếu: {ref_wav}")
 
@@ -108,6 +128,8 @@ class ZeroShotWorkerSession:
 
         output_wav.parent.mkdir(parents=True, exist_ok=True)
         device, _, _ = _detect_device()
+        _reset_peak_vram()
+        t0 = time.perf_counter()
 
         if self._backend_name and self._backend_name != backend:
             self.unload()
@@ -166,10 +188,15 @@ class ZeroShotWorkerSession:
 
         info = sf.info(str(output_wav))
         duration_ms = int(round((info.frames / max(1, info.samplerate)) * 1000.0))
+        inference_ms = int(round((time.perf_counter() - t0) * 1000.0))
+        rtf = round(inference_ms / max(1, duration_ms), 3)
         return {
             "output_wav": str(output_wav),
             "sample_rate": int(info.samplerate),
             "duration_ms": duration_ms,
+            "inference_ms": inference_ms,
+            "rtf": rtf,
+            "peak_vram_mib": _peak_vram_mib(),
             "device": device,
             "backend": backend,
         }
@@ -293,3 +320,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

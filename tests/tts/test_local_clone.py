@@ -195,3 +195,4 @@ def test_local_zeroshot_and_local_rvc_providers_end_to_end_with_stub_workers(tmp
         ]
     finally:
         workers.shutdown_all()
+

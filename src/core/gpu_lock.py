@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+
+logger = logging.getLogger("audio_story_studio.core.gpu_lock")
 
 
 class GpuLock:
@@ -41,8 +44,8 @@ class GpuLock:
         for cb in listeners:
             try:
                 cb(owner)
-            except Exception:
-                continue
+            except Exception as exc:
+                logger.warning("GpuLock listener failed for owner=%s: %s", owner, exc)
 
     @contextmanager
     def lease(self, owner: str, *, timeout: float = -1.0) -> Iterator[None]:
@@ -62,3 +65,4 @@ class GpuLock:
                 self._active_owner = None
             self._mutex.release()
             self._notify(None)
+

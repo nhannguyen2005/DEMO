@@ -396,3 +396,4 @@ class WorkerManager:
         for client in clients:
             with contextlib.suppress(Exception):
                 client.stop(graceful=True)
+

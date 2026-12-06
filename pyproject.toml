@@ -29,8 +29,10 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = ["--import-mode=importlib"]
+addopts = ["--import-mode=importlib", "--strict-markers", "--tb=short"]
 markers = [
+    "unit: fast isolated unit tests",
+    "ui: headless pytest-qt UI tests",
     "live_api: opt-in tests calling paid/live external APIs",
     "integration: integration tests invoking real EdgeTTS, FFmpeg, or local workers",
 ]

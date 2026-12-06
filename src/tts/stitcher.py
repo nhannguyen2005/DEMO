@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -16,6 +17,8 @@ import soundfile as sf
 from src.core.config import atomic_write_text
 from src.core.models import Segment, WordTiming
 from src.tts.base import AudioFormat, TTSError
+
+logger = logging.getLogger("audio_story_studio.tts.stitcher")
 
 
 @dataclass(frozen=True)
@@ -205,8 +208,8 @@ def normalize_loudness_wav(
             if proc.returncode == 0 and tmp_out.is_file() and tmp_out.stat().st_size > 44:
                 tmp_out.replace(output_wav)
                 return True
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.warning("FFmpeg loudnorm failed (%s); falling back to NumPy RMS normalization.", exc)
         finally:
             tmp_out.unlink(missing_ok=True)
 

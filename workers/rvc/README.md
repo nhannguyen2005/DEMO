@@ -12,3 +12,4 @@ uv sync --python 3.11 --project workers/rvc
 uv pip install --python workers/rvc/.venv/Scripts/python.exe torch torchaudio --index-url https://download.pytorch.org/whl/cu124
 uv pip install --python workers/rvc/.venv/Scripts/python.exe rvc-python
 ```
+

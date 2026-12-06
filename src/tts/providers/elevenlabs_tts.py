@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 from typing import Any
 
 import httpx
@@ -17,6 +18,8 @@ from src.tts.base import (
     TTSRateLimitError,
     VoiceInfo,
 )
+
+logger = logging.getLogger("audio_story_studio.tts.elevenlabs")
 
 ELEVENLABS_FALLBACK_VOICES: tuple[VoiceInfo, ...] = (
     VoiceInfo(id="21m00Tcm4TlvDq8ikWAM", name="Rachel (Multilingual v2)", language="multilingual", gender="Female"),
@@ -111,7 +114,8 @@ class ElevenLabsTTSProvider:
                 if isinstance(v, dict) and v.get("voice_id")
             ]
             return voices or list(ELEVENLABS_FALLBACK_VOICES)
-        except Exception:
+        except Exception as exc:
+            logger.warning("Failed to fetch ElevenLabs voices; using fallback list: %s", exc)
             return list(ELEVENLABS_FALLBACK_VOICES)
         finally:
             if close_after:

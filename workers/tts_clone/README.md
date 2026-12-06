@@ -16,3 +16,4 @@ uv pip install --python workers/tts_clone/.venv/Scripts/python.exe f5-tts
 # hoặc: uv pip install --python workers/tts_clone/.venv/Scripts/python.exe vieneu-tts
 # hoặc: uv pip install --python workers/tts_clone/.venv/Scripts/python.exe coqui-tts
 ```
+
