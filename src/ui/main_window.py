@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
 
 from src.app.container import AppContainer
 from src.core.models import AspectRatio
+from src.ui.widgets.editor_workspace import EditorWorkspace
+from src.ui.widgets.export_workspace import ExportWorkspace
 from src.ui.widgets.script_workspace import ScriptWorkspace
 from src.ui.widgets.settings_dialog import SettingsDialog
 from src.ui.widgets.voice_workspace import VoiceWorkspace
@@ -112,8 +114,22 @@ class MainWindow(QMainWindow):
         self._workspace_cards.append(self.voice_workspace)
         self._stack.addWidget(self.voice_workspace)
 
+        self.editor_workspace = EditorWorkspace(container, parent=self)
+        self.editor_workspace.status_message.connect(
+            lambda msg: self.statusBar().showMessage(msg, 4000)
+        )
+        self._workspace_cards.append(self.editor_workspace)
+        self._stack.addWidget(self.editor_workspace)
+
+        self.export_workspace = ExportWorkspace(container, parent=self)
+        self.export_workspace.status_message.connect(
+            lambda msg: self.statusBar().showMessage(msg, 4000)
+        )
+        self._workspace_cards.append(self.export_workspace)
+        self._stack.addWidget(self.export_workspace)
+
         for idx, (_, heading, description, status_badge) in enumerate(
-            WORKSPACE_SPECS[2:], start=2
+            WORKSPACE_SPECS[4:], start=4
         ):
             page = self._build_workspace_placeholder(idx, heading, description, status_badge)
             self._workspace_cards.append(page)
@@ -278,10 +294,15 @@ class MainWindow(QMainWindow):
 
     def switch_workspace(self, index: int) -> None:
         if 0 <= index < self._stack.count():
+            self.editor_workspace.stop_live_playback()
             self._stack.setCurrentIndex(index)
             self._nav_buttons[index].setChecked(True)
             if index == 1:
                 self.voice_workspace.load_from_project()
+            elif index == 2:
+                self.editor_workspace.load_from_project()
+            elif index == 3:
+                self.export_workspace.load_from_project()
 
     def refresh_project_header(self) -> None:
         project = self._container.current_project
@@ -351,11 +372,17 @@ class MainWindow(QMainWindow):
         aspect: AspectRatio = self._aspect_combo.currentData()
         project.set_aspect_ratio(aspect)
         self.refresh_project_header()
+        if self._stack.currentIndex() == 2:
+            self.editor_workspace.load_from_project()
+        elif self._stack.currentIndex() == 3:
+            self.export_workspace.load_from_project()
 
     def create_project(self, name: str, aspect_ratio: AspectRatio = "16:9") -> Path:
         _, project_dir = self._container.create_project(name=name, aspect_ratio=aspect_ratio)
         self.script_workspace.load_from_project()
         self.voice_workspace.load_from_project()
+        self.editor_workspace.load_from_project()
+        self.export_workspace.load_from_project()
         self.refresh_project_header()
         self.statusBar().showMessage(f"Đã tạo dự án tại: {project_dir}", 4000)
         return project_dir
@@ -386,6 +413,8 @@ class MainWindow(QMainWindow):
             return
         self.script_workspace.load_from_project()
         self.voice_workspace.load_from_project()
+        self.editor_workspace.load_from_project()
+        self.export_workspace.load_from_project()
         self.refresh_project_header()
         self.statusBar().showMessage(f"Đã mở dự án: {selected}", 4000)
 
@@ -405,6 +434,7 @@ class MainWindow(QMainWindow):
         self.refresh_status_bar()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.editor_workspace.stop_live_playback()
         self._container.gpu_lock.remove_listener(self._emit_gpu_owner_changed)
         self._container.shutdown()
         super().closeEvent(event)

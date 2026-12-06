@@ -27,11 +27,11 @@ uv sync --python 3.12
 uv run python -m src.app.main
 
 # 3. Chạy lint & bộ test tự động (không tốn API)
-uv run ruff check src tests
+uv run ruff check src workers tests
 uv run python -m pytest -v
 ```
 
 ## Trạng thái hiện tại
 
-Đã hoàn thành **Pass 0 – Pass 5**: khung PySide6 & bảo mật `keyring`, Pipeline AI Gemini, Hệ thống TTS đa nguồn (`-14 LUFS`), Local Voice Clone Workers (`workers/rvc/`, `workers/tts_clone/`), Phụ đề tự động SRT/ASS (`src/subtitles/`, `workers/whisper/`), và **Bộ máy Video FFmpeg + NVENC & Quick Preview** (`src/video/`: tọa độ chuẩn hóa `[0..1]`, `16:9` & `9:16` cover/blur-contain, logo/watermark, burn-in `.ass` thoát đường dẫn Windows, BGM auto-ducking, PyAV frame grabber). Tiếp theo là **Pass 6 — Trình biên tập Video kéo thả & Preview trực quan (PySide6 Canvas + Timeline 5 track + Export Workspace)**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+Đã hoàn thành **Pass 0 – Pass 6**: khung PySide6 & bảo mật `keyring`, Pipeline AI Gemini, Hệ thống TTS đa nguồn (`-14 LUFS`), Local Voice Clone Workers (`workers/rvc/`, `workers/tts_clone/`), Phụ đề tự động SRT/ASS (`src/subtitles/`, `workers/whisper/`), Bộ máy Video FFmpeg + NVENC & Quick Preview (`src/video/`), và **Trình biên tập Video kéo thả & Export Studio PySide6** (`src/ui/widgets/canvas_view.py`, `timeline_view.py`, `editor_workspace.py`, `preview_dialog.py`, `export_workspace.py`: Canvas kéo thả/resize 8 điểm neo + Safe Zone 16:9/9:16, Timeline 5 track có sóng âm & `QUndoStack` Undo/Redo, Quick Preview 15s chuẩn FFmpeg, và Tab Xuất Video NVENC/x264 kèm phụ đề `.srt`). Tiếp theo là **Pass 7 — Hàng đợi xử lý hàng loạt nhiều chương (Batch Queue + Template + SQLite Resume + GPU Lock)**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
 
