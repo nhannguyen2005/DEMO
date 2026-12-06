@@ -17,6 +17,21 @@ Dự án áp dụng chuẩn **[dotplan v2](https://github.com/jamesondh/dotplan)
 - **GPU**: NVIDIA GPU hỗ trợ CUDA + NVENC (máy hiện tại: NVIDIA GeForce RTX 4050 Laptop GPU — 6 GB VRAM)
 - **FFmpeg**: Bản full build có `libass`, `libx264`, `h264_nvenc`, `librubberband` (hiện có sẵn tại `D:\dowload\ffmpeg\bin\ffmpeg.exe`)
 
+## Chạy nhanh & Kiểm thử
+
+```powershell
+# 1. Cài đặt môi trường Python 3.12 qua uv
+uv sync --python 3.12
+
+# 2. Mở ứng dụng Desktop PySide6
+uv run python -m src.app.main
+
+# 3. Chạy lint & bộ test tự động (không tốn API)
+uv run ruff check src tests
+uv run python -m pytest -v
+```
+
 ## Trạng thái hiện tại
 
-Đang ở giai đoạn **Lập kế hoạch (Pre-Implementation)** — chưa viết code triển khai. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+Đã hoàn thành **Pass 0** (khung dự án `uv`, lõi schema `project.json`, bảo mật API key qua Windows `keyring`, cache SHA-256, khung giao diện PySide6 5 workspace & hộp thoại Cài đặt). Tiếp theo là **Pass 1 — Pipeline AI Gemini**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+

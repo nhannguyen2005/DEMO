@@ -30,8 +30,8 @@
 
 | Pass | Phân hệ | Mức độ khó đảo ngược | Trạng thái | Kiểm thử / Tiêu chí hoàn thành |
 |---|---|---|---|---|
-| **Plan** | Thiết lập `dotplan v2` & Kế hoạch tổng thể `.md` | Trung bình | `IN REVIEW` | Người dùng duyệt kế hoạch trước khi viết code |
-| **Pass 0** | Khung dự án `uv` + PySide6 App Shell + Core Schema + Secrets | Cao (schema) | `TODO` | App mở lên được, lưu/mở `project.json`, lưu API key qua `keyring`, `pytest` xanh |
+| **Plan** | Thiết lập `dotplan v2` & Kế hoạch tổng thể `.md` | Trung bình | `DONE` | Đã duyệt & commit khởi tạo (`d102f66`) |
+| **Pass 0** | Khung dự án `uv` + PySide6 App Shell + Core Schema + Secrets | Cao (schema) | `DONE` | `ruff` xanh, `14 passed` (`tests/core/`, `tests/ui/`), phát hiện FFmpeg + RTX 4050 |
 | **Pass 1** | Pipeline AI Gemini (Dịch Trung→Việt, Viết lại tránh bản quyền, Trau chuốt, Nhịp, Glossary) | Cao (API & schema) | `TODO` | Dịch/viết lại/trau chuốt chương dài có Glossary + Diff UI + phân tách đoạn có `[pause]` |
 | **Pass 2** | Core TTS Engine + EdgeTTS + Audio Stitcher + Cache + All Cloud TTS API Adapters | Cao (contract) | `TODO` | Tạo audio ghép nhịp mượt từ EdgeTTS & mọi provider API (có mock test + LUFS `-14`) |
 | **Pass 3** | Local Voice Clone Workers (Zero-Shot `.wav/.mp3` & RVC `.pth/.index` + EdgeTTS) | Cao (CUDA/venv) | `TODO` | Worker tách venv chạy trên RTX 4050 không tràn 6 GB VRAM, chọn file trực tiếp từ máy |
@@ -49,7 +49,7 @@
 
 | Thành phần | Hiện trạng đo được | Ghi chú thiết kế |
 |---|---|---|
-| **Workspace** | `e:\Tool` (đã `git init -b main`, cài `dotplan v2` tại `.agents/skills/dotplan/`, `AGENTS.md`, `CLAUDE.md`) | Chưa có mã nguồn (`src/`, `workers/`, `tests/` sẽ tạo từ Pass 0) |
+| **Workspace** | `e:\Tool` (đã hoàn thành **Pass 0**: `pyproject.toml`, `uv.lock`, `src/core/`, `src/app/`, `src/ui/`, `tests/core/`, `tests/ui/`) | Sẵn sàng bước vào **Pass 1 (Pipeline AI Gemini)** |
 | **GPU** | `NVIDIA GeForce RTX 4050 Laptop GPU` — **6141 MiB (~6 GB VRAM)**, Driver `610.78` | Hỗ trợ kiến trúc Ada Lovelace (`h264_nvenc`, `hevc_nvenc`, CUDA). **Giới hạn 6 GB VRAM** buộc phải khóa chạy tuần tự các model AI cục bộ |
 | **FFmpeg** | `D:\dowload\ffmpeg\bin\ffmpeg.exe` (`2026-07-30-git-2ae2413488-full_build-www.gyan.dev`) | Đã biên dịch sẵn `--enable-libass`, `--enable-libx264`, `--enable-nvenc`, `--enable-libfreetype`, `--enable-libharfbuzz`, `--enable-librubberband`, `--enable-whisper` |
 | **Python & Package Manager** | Có `uv.exe` (`C:\Users\Trong Nhan\.local\bin\uv.exe`) và hệ thống có Python 3.13 (`...\Python313\python.exe`) | Sẽ dùng `uv python install 3.12` cho App PySide6 chính, và `uv` venv riêng Python `3.10`/`3.11` cho các worker AI (`workers/rvc/`, `workers/tts_clone/`) để tránh xung đột `torch`/`numpy`/PySide6 |
@@ -743,3 +743,4 @@ Thiết kế chuyên biệt cho quy trình MMO cày nhiều chương/tập liên
 - **Cách kiểm chứng hoàn thành (Done Criteria)**:
   - Toàn bộ bộ test (`uv run ruff check src tests` + `uv run pytest`) xanh 100%.
   - Hoàn thành 1 video truyện audio thực tế 16:9 và 1 video 9:16 từ nguồn tiếng Trung gốc tới file `.mp4` cuối cùng mà không lỗi, không treo UI, không tràn VRAM.
+

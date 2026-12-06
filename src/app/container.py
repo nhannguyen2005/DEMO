@@ -1,0 +1,114 @@
+"""Dependency injection container wiring core services and active project state."""
+
+from __future__ import annotations
+
+import contextlib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from src.core.cache import CacheManager
+from src.core.config import AppConfig, ConfigStore, HardwareInfo, detect_hardware
+from src.core.models import AspectRatio, Project
+from src.core.project_store import ProjectStore
+from src.core.secrets import SecretStore
+
+
+@dataclass
+class AppContainer:
+    """Central runtime container shared across workspaces without global singletons."""
+
+    base_dir: Path
+    config_store: ConfigStore
+    config: AppConfig
+    secret_store: SecretStore
+    project_store: ProjectStore
+    cache_manager: CacheManager
+    hardware: HardwareInfo
+    current_project: Project | None = field(default=None)
+    current_project_dir: Path | None = field(default=None)
+
+    @classmethod
+    def create_default(
+        cls,
+        base_dir: Path | None = None,
+        secret_store: SecretStore | None = None,
+        probe_hardware: bool = True,
+    ) -> AppContainer:
+        root = (base_dir or Path.cwd()).resolve()
+        config_store = ConfigStore(root / "data" / "config.json")
+        config = config_store.load()
+        secrets = secret_store or SecretStore()
+        project_store = ProjectStore()
+        cache_dir = _resolve_path(root, config.cache_root)
+        cache_manager = CacheManager(cache_dir)
+        hardware = detect_hardware(config) if probe_hardware else HardwareInfo()
+
+        container = cls(
+            base_dir=root,
+            config_store=config_store,
+            config=config,
+            secret_store=secrets,
+            project_store=project_store,
+            cache_manager=cache_manager,
+            hardware=hardware,
+        )
+
+        # Auto-open last project if it still exists on disk.
+        if config.last_project_dir:
+            last_dir = Path(config.last_project_dir)
+            if last_dir.is_dir():
+                with contextlib.suppress(Exception):
+                    container.open_project(last_dir)
+
+        return container
+
+    def projects_root_path(self) -> Path:
+        return _resolve_path(self.base_dir, self.config.projects_root)
+
+    def cache_root_path(self) -> Path:
+        return _resolve_path(self.base_dir, self.config.cache_root)
+
+    def data_root_path(self) -> Path:
+        return _resolve_path(self.base_dir, self.config.data_root)
+
+    def refresh_hardware(self) -> HardwareInfo:
+        self.hardware = detect_hardware(self.config)
+        return self.hardware
+
+    def save_config(self) -> Path:
+        self.cache_manager = CacheManager(self.cache_root_path())
+        return self.config_store.save(self.config)
+
+    def create_project(self, name: str, aspect_ratio: AspectRatio = "16:9") -> tuple[Project, Path]:
+        project, project_dir = self.project_store.create_project(
+            self.projects_root_path(),
+            name=name,
+            aspect_ratio=aspect_ratio,
+        )
+        self.current_project = project
+        self.current_project_dir = project_dir
+        self.config.last_project_dir = str(project_dir)
+        self.save_config()
+        return project, project_dir
+
+    def open_project(self, path: Path) -> tuple[Project, Path]:
+        project, project_dir = self.project_store.load_project(path)
+        self.current_project = project
+        self.current_project_dir = project_dir
+        self.config.last_project_dir = str(project_dir)
+        self.save_config()
+        return project, project_dir
+
+    def save_current_project(self) -> Path:
+        if self.current_project is None or self.current_project_dir is None:
+            raise RuntimeError("No active project is currently loaded.")
+        return self.project_store.save_project(
+            self.current_project,
+            self.current_project_dir,
+            forbidden_secrets=self.secret_store.active_secret_values(),
+        )
+
+
+def _resolve_path(base_dir: Path, raw_path: str) -> Path:
+    path = Path(raw_path)
+    return path if path.is_absolute() else (base_dir / path)

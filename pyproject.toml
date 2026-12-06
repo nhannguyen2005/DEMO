@@ -1,0 +1,45 @@
+[project]
+name = "audio-story-studio"
+version = "0.1.0"
+description = "Desktop PySide6 studio for MMO Chinese-to-Vietnamese audio story production"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "PySide6>=6.8.0",
+    "pydantic>=2.10.0",
+    "httpx>=0.28.0",
+    "keyring>=25.5.0",
+    "edge-tts>=7.0.0",
+    "google-genai>=1.0.0",
+    "numpy>=2.0.0",
+    "soundfile>=0.13.0",
+    "av>=14.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-qt>=4.4.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+    "live_api: opt-in tests calling paid/live external APIs",
+    "integration: integration tests invoking real EdgeTTS, FFmpeg, or local workers",
+]
+qt_api = "pyside6"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
