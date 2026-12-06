@@ -7,8 +7,10 @@ from pathlib import Path
 from pytestqt.qtbot import QtBot
 
 from src.app.container import AppContainer
+from src.core.api_probe import ApiCheckResult
 from src.core.secrets import InMemorySecretBackend, SecretKey, SecretStore
 from src.ui.main_window import MainWindow
+from src.ui.widgets.script_workspace import ScriptWorkspace
 from src.ui.widgets.settings_dialog import SettingsDialog
 
 
@@ -57,6 +59,44 @@ def test_main_window_workspaces_project_lifecycle_and_settings(
 
     window.refresh_status_bar()
     assert "2" in window._gemini_status_pill.text()
+
+    # Verify async API Key connection check buttons in SettingsDialog and Tab 1 ScriptWorkspace.
+    probe_dlg = SettingsDialog(
+        container,
+        gemini_checker=lambda keys: [
+            ApiCheckResult(f"Gemini Key #{i}", True, "ok", 120, "Kết nối thành công (120 ms).")
+            for i, _ in enumerate(keys, start=1)
+        ],
+        tts_checker=lambda sid, _vals: ApiCheckResult(
+            sid, True, "ok", 95, "Kết nối thành công (95 ms)."
+        ),
+        tts_all_checker=lambda _vals: [
+            ApiCheckResult("ElevenLabs", True, "ok", 95, "Kết nối thành công (95 ms).")
+        ],
+        parent=window,
+    )
+    qtbot.addWidget(probe_dlg)
+    probe_dlg.test_gemini_keys()
+    qtbot.waitUntil(lambda: not probe_dlg._probing, timeout=5_000)
+    assert "✓ Gemini Key #1" in probe_dlg._gemini_check_result.toPlainText()
+    assert "✓ Gemini Key #2" in probe_dlg._gemini_check_result.toPlainText()
+
+    probe_dlg.test_all_tts_keys()
+    qtbot.waitUntil(lambda: not probe_dlg._probing, timeout=5_000)
+    assert "✓ ElevenLabs" in probe_dlg._tts_check_result.toPlainText()
+
+    script_ws = ScriptWorkspace(
+        container,
+        api_checker=lambda keys: [
+            ApiCheckResult("Gemini Key #1", True, "ok", 80, "Kết nối thành công (80 ms).")
+            for _ in keys
+        ],
+    )
+    qtbot.addWidget(script_ws)
+    script_ws.check_gemini_connection(show_dialog=False)
+    qtbot.waitUntil(lambda: not script_ws._running, timeout=5_000)
+    assert "2/2 Gemini Key" in script_ws._progress_label.text()
+
     container.shutdown()
 
 

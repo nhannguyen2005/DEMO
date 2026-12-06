@@ -30,8 +30,14 @@ from PySide6.QtWidgets import (
 )
 
 from src.app.container import AppContainer
+from src.core.api_probe import (
+    check_gemini_key_pool,
+    check_tts_api_credentials,
+    format_check_results,
+)
 from src.core.cache import CacheManager
 from src.core.models import Segment, TTSProviderId
+from src.core.secrets import SecretKey
 from src.tts.base import TTSCancelledError, TTSProvider
 from src.tts.engine import (
     ChapterSynthesisResult,
@@ -571,13 +577,37 @@ class VoiceWorkspace(QWidget):
         self._container.worker_manager.shutdown_all()
         self.status_message.emit("Đã dừng worker clone cục bộ và giải phóng VRAM GPU.")
 
-    def check_current_provider_credentials(self) -> None:
-        provider = self._create_provider()
-        ok, msg = provider.check_credentials()
-        if ok:
-            QMessageBox.information(self, "Kiểm tra kết nối TTS", msg)
-        else:
-            QMessageBox.warning(self, "Chưa sẵn sàng TTS", msg)
+    def check_current_provider_credentials(self, *, show_dialog: bool = True) -> None:
+        """Asynchronously test live connectivity for the selected TTS provider."""
+        if self._running:
+            return
+        pid = self._current_provider_id()
+        provider = self._create_provider(pid)
+        self._show_cred_dialog = show_dialog
+
+        def _work(
+            _progress_cb: Callable[[TTSProgress], None],
+            _cancel_check: Callable[[], bool],
+        ) -> tuple[bool, str]:
+            if pid == "gemini_tts":
+                res = check_gemini_key_pool(self._container.secret_store.get_gemini_keys())
+                return format_check_results(res)
+            if pid in {
+                "elevenlabs",
+                "openai_tts",
+                "google_cloud_tts",
+                "vbee",
+                "fpt_ai",
+                "viettel_ai",
+                "fish_audio",
+                "minimax",
+            }:
+                vals = {sk: self._container.secret_store.get(sk) for sk in SecretKey}
+                probe = check_tts_api_credentials(pid, vals)
+                return format_check_results([probe])
+            return provider.check_credentials()
+
+        self._start_worker("check_creds", _work, f"Đang kiểm tra kết nối {provider.display_name}...")
 
     def apply_global_rate_to_all_segments(self) -> None:
         project = self._container.current_project
@@ -795,6 +825,17 @@ class VoiceWorkspace(QWidget):
 
     def _on_worker_finished(self, task_name: str, payload: Any) -> None:
         self._active_worker = None
+        if task_name == "check_creds":
+            ok, msg = payload
+            short = "Kết nối TTS hợp lệ" if ok else "Kiểm tra kết nối TTS chưa đạt"
+            self._set_running(False, short)
+            self.status_message.emit(msg.splitlines()[0] if msg else short)
+            if getattr(self, "_show_cred_dialog", True):
+                if ok:
+                    QMessageBox.information(self, "Kiểm tra kết nối API TTS", msg)
+                else:
+                    QMessageBox.warning(self, "Chưa sẵn sàng API TTS", msg)
+            return
         if task_name == "single":
             out: SegmentSynthesisOutput = payload
             self._populate_segments_table()

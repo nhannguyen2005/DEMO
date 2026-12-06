@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -23,36 +24,78 @@ from PySide6.QtWidgets import (
 )
 
 from src.app.container import AppContainer
+from src.core.api_probe import (
+    ApiCheckResult,
+    check_all_configured_tts,
+    check_gemini_key_pool,
+    check_tts_api_credentials,
+    format_check_results,
+)
 from src.core.cache import cleanup_temp_previews, format_bytes
 from src.core.config import resolve_ffmpeg_paths
 from src.core.secrets import SecretKey
 from src.tts.worker_client import build_worker_setup_command
 
-TTS_SECRET_FIELDS: tuple[tuple[SecretKey, str, bool], ...] = (
-    (SecretKey.ELEVENLABS_API_KEY, "ElevenLabs API Key", True),
-    (SecretKey.OPENAI_API_KEY, "OpenAI TTS API Key", True),
-    (SecretKey.OPENAI_BASE_URL, "OpenAI Base URL (tùy chọn)", False),
-    (SecretKey.GOOGLE_CLOUD_TTS_KEY, "Google Cloud TTS API Key", True),
-    (SecretKey.VBEE_APP_ID, "Vbee App ID", False),
-    (SecretKey.VBEE_TOKEN, "Vbee Bearer Token", True),
-    (SecretKey.FPT_AI_API_KEY, "FPT.AI API Key", True),
-    (SecretKey.VIETTEL_AI_TOKEN, "Viettel AI Token", True),
-    (SecretKey.FISH_AUDIO_API_KEY, "Fish Audio API Key", True),
-    (SecretKey.MINIMAX_API_KEY, "MiniMax API Key", True),
-    (SecretKey.MINIMAX_GROUP_ID, "MiniMax Group ID", False),
+TTS_SECRET_FIELDS: tuple[tuple[SecretKey, str, bool, str | None], ...] = (
+    (SecretKey.ELEVENLABS_API_KEY, "ElevenLabs API Key", True, "elevenlabs"),
+    (SecretKey.OPENAI_API_KEY, "OpenAI TTS API Key", True, "openai_tts"),
+    (SecretKey.OPENAI_BASE_URL, "OpenAI Base URL (tùy chọn)", False, None),
+    (SecretKey.GOOGLE_CLOUD_TTS_KEY, "Google Cloud TTS API Key", True, "google_cloud_tts"),
+    (SecretKey.VBEE_APP_ID, "Vbee App ID", False, None),
+    (SecretKey.VBEE_TOKEN, "Vbee Bearer Token", True, "vbee"),
+    (SecretKey.FPT_AI_API_KEY, "FPT.AI API Key", True, "fpt_ai"),
+    (SecretKey.VIETTEL_AI_TOKEN, "Viettel AI Token", True, "viettel_ai"),
+    (SecretKey.FISH_AUDIO_API_KEY, "Fish Audio API Key", True, "fish_audio"),
+    (SecretKey.MINIMAX_API_KEY, "MiniMax API Key", True, "minimax"),
+    (SecretKey.MINIMAX_GROUP_ID, "MiniMax Group ID", False, None),
 )
+
+
+class _ProbeSignals(QObject):
+    finished = Signal(str, object)  # (target_tab, list[ApiCheckResult])
+
+
+class _ProbeRunnable(QRunnable):
+    """Runs API key connection checks off the Qt GUI thread."""
+
+    def __init__(self, target: str, fn: Callable[[], list[ApiCheckResult]]) -> None:
+        super().__init__()
+        self._target = target
+        self._fn = fn
+        self.signals = _ProbeSignals()
+
+    def run(self) -> None:
+        try:
+            results = self._fn()
+        except Exception as exc:
+            results = [ApiCheckResult(self._target, False, "network_error", 0, str(exc))]
+        self.signals.finished.emit(self._target, results)
 
 
 class SettingsDialog(QDialog):
     """Modal dialog managing OS-encrypted API keys and local tool paths."""
 
-    def __init__(self, container: AppContainer, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        container: AppContainer,
+        *,
+        gemini_checker: Callable[[list[str]], list[ApiCheckResult]] | None = None,
+        tts_checker: Callable[[str, dict[SecretKey, str]], ApiCheckResult] | None = None,
+        tts_all_checker: Callable[[dict[SecretKey, str]], list[ApiCheckResult]] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._container = container
+        self._gemini_checker = gemini_checker or check_gemini_key_pool
+        self._tts_checker = tts_checker or check_tts_api_credentials
+        self._tts_all_checker = tts_all_checker or check_all_configured_tts
         self._tts_inputs: dict[SecretKey, QLineEdit] = {}
+        self._tts_test_buttons: list[QPushButton] = []
+        self._probing = False
+        self._active_probes: list[_ProbeRunnable] = []
 
         self.setWindowTitle("Cài đặt hệ thống & API Keys")
-        self.setMinimumSize(720, 560)
+        self.setMinimumSize(760, 600)
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(16, 16, 16, 16)
@@ -112,7 +155,21 @@ class SettingsDialog(QDialog):
         self._gemini_count_label.setProperty("pill", "ok" if existing_keys else "warn")
         count_row.addWidget(self._gemini_count_label)
         count_row.addStretch()
+
+        self._test_gemini_btn = QPushButton("Kiểm tra kết nối API Key")
+        self._test_gemini_btn.setProperty("primary", True)
+        self._test_gemini_btn.setToolTip("Kiểm tra từng Gemini API Key đang nhập (miễn phí 0 token)")
+        self._test_gemini_btn.clicked.connect(self.test_gemini_keys)
+        count_row.addWidget(self._test_gemini_btn)
         layout.addLayout(count_row)
+
+        self._gemini_check_result = QPlainTextEdit()
+        self._gemini_check_result.setReadOnly(True)
+        self._gemini_check_result.setMaximumHeight(96)
+        self._gemini_check_result.setPlaceholderText(
+            "Bấm 'Kiểm tra kết nối API Key' để xác thực từng key ngay (không tốn token)..."
+        )
+        layout.addWidget(self._gemini_check_result)
 
         self._gemini_keys_edit.textChanged.connect(self._update_gemini_count)
         return widget
@@ -125,18 +182,81 @@ class SettingsDialog(QDialog):
         ]
         self._gemini_count_label.setText(f"Đang cấu hình: {len(lines)} key")
 
+    def _collect_tts_form_values(self) -> dict[SecretKey, str]:
+        return {k: le.text().strip() for k, le in self._tts_inputs.items()}
+
+    def test_gemini_keys(self) -> None:
+        """Asynchronously test every Gemini API key currently entered in the text area."""
+        keys = [
+            line.strip()
+            for line in self._gemini_keys_edit.toPlainText().splitlines()
+            if line.strip()
+        ]
+        self._gemini_check_result.setPlainText("Đang kiểm tra kết nối Gemini API...")
+        self._start_probe("gemini", lambda: self._gemini_checker(keys))
+
+    def test_single_tts_service(self, service_id: str) -> None:
+        """Asynchronously test credentials currently typed for one Cloud TTS provider."""
+        values = self._collect_tts_form_values()
+        self._tts_check_result.setPlainText(f"Đang kiểm tra kết nối {service_id}...")
+        self._start_probe("tts", lambda: [self._tts_checker(service_id, values)])
+
+    def test_all_tts_keys(self) -> None:
+        """Asynchronously test every Cloud TTS service that has credentials entered."""
+        values = self._collect_tts_form_values()
+        self._tts_check_result.setPlainText("Đang kiểm tra kết nối tất cả TTS API Key đã nhập...")
+        self._start_probe("tts", lambda: self._tts_all_checker(values))
+
+    def _start_probe(self, target: str, fn: Callable[[], list[ApiCheckResult]]) -> None:
+        self._probing = True
+        self._set_probe_buttons_enabled(False)
+        worker = _ProbeRunnable(target, fn)
+        worker.signals.finished.connect(self._on_probe_finished)
+        self._active_probes.append(worker)
+        QThreadPool.globalInstance().start(worker)
+
+    def _on_probe_finished(self, target: str, results: list[ApiCheckResult]) -> None:
+        self._probing = False
+        self._set_probe_buttons_enabled(True)
+        _, summary = format_check_results(results)
+        if target == "gemini":
+            self._gemini_check_result.setPlainText(summary)
+        else:
+            self._tts_check_result.setPlainText(summary)
+
+    def _set_probe_buttons_enabled(self, enabled: bool) -> None:
+        self._test_gemini_btn.setEnabled(enabled)
+        self._test_all_tts_btn.setEnabled(enabled)
+        for btn in self._tts_test_buttons:
+            btn.setEnabled(enabled)
+
     def _build_tts_tab(self) -> QWidget:
+        outer_widget = QWidget()
+        outer_layout = QVBoxLayout(outer_widget)
+        outer_layout.setContentsMargins(10, 10, 10, 10)
+        outer_layout.setSpacing(8)
+
+        top_bar = QHBoxLayout()
+        note = QLabel("Kiểm tra kết nối trực tiếp bằng các API Key đang nhập (không cần lưu trước).")
+        note.setObjectName("workspaceSubheading")
+        self._test_all_tts_btn = QPushButton("Kiểm tra tất cả TTS đã nhập")
+        self._test_all_tts_btn.setProperty("primary", True)
+        self._test_all_tts_btn.clicked.connect(self.test_all_tts_keys)
+        top_bar.addWidget(note, 1)
+        top_bar.addWidget(self._test_all_tts_btn)
+        outer_layout.addLayout(top_bar)
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
 
         content = QWidget()
         form = QFormLayout(content)
-        form.setContentsMargins(14, 14, 14, 14)
+        form.setContentsMargins(6, 6, 6, 6)
         form.setSpacing(10)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
 
-        for secret_key, label_text, is_secret in TTS_SECRET_FIELDS:
+        for secret_key, label_text, is_secret, service_id in TTS_SECRET_FIELDS:
             row = QHBoxLayout()
             row.setSpacing(6)
             line_edit = QLineEdit()
@@ -151,7 +271,7 @@ class SettingsDialog(QDialog):
             if is_secret:
                 toggle_btn = QPushButton("Hiện")
                 toggle_btn.setCheckable(True)
-                toggle_btn.setFixedWidth(64)
+                toggle_btn.setFixedWidth(56)
                 toggle_btn.toggled.connect(
                     lambda checked, le=line_edit, btn=toggle_btn: self._toggle_visibility(
                         le, btn, checked
@@ -159,11 +279,30 @@ class SettingsDialog(QDialog):
                 )
                 row.addWidget(toggle_btn)
 
+            if service_id is not None:
+                test_btn = QPushButton("Kiểm tra")
+                test_btn.setFixedWidth(84)
+                test_btn.setToolTip(f"Kiểm tra kết nối {label_text}")
+                test_btn.clicked.connect(
+                    lambda _c=False, sid=service_id: self.test_single_tts_service(sid)
+                )
+                self._tts_test_buttons.append(test_btn)
+                row.addWidget(test_btn)
+
             self._tts_inputs[secret_key] = line_edit
             form.addRow(label_text + ":", row)
 
         scroll.setWidget(content)
-        return scroll
+        outer_layout.addWidget(scroll, 1)
+
+        self._tts_check_result = QPlainTextEdit()
+        self._tts_check_result.setReadOnly(True)
+        self._tts_check_result.setMaximumHeight(90)
+        self._tts_check_result.setPlaceholderText(
+            "Kết quả kiểm tra kết nối các dịch vụ AI TTS sẽ hiển thị tại đây..."
+        )
+        outer_layout.addWidget(self._tts_check_result)
+        return outer_widget
 
     @staticmethod
     def _toggle_visibility(line_edit: QLineEdit, button: QPushButton, visible: bool) -> None:

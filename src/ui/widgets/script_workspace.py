@@ -42,6 +42,7 @@ from src.ai.pipeline import (
     compute_diff_summary,
 )
 from src.app.container import AppContainer
+from src.core.api_probe import ApiCheckResult, check_gemini_key_pool, format_check_results
 from src.core.models import AIConfig, GlossaryEntry, RewriteLevel, Segment
 
 DEFAULT_GEMINI_MODELS: tuple[str, ...] = (
@@ -107,11 +108,13 @@ class ScriptWorkspace(QWidget):
         container: AppContainer,
         *,
         generator_factory: Callable[[], TextGenerator] | None = None,
+        api_checker: Callable[[list[str]], list[ApiCheckResult]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._container = container
         self._generator_factory = generator_factory
+        self._api_checker = api_checker or check_gemini_key_pool
         self._glossary_store = GlossaryStore()
         self._glossary_entries: list[GlossaryEntry] = []
         self._pending_suggestions: list[GlossaryEntry] = []
@@ -181,6 +184,11 @@ class ScriptWorkspace(QWidget):
         self._style_edit.setMinimumWidth(200)
         self._style_edit.textChanged.connect(self._sync_config_to_project)
         row1.addWidget(self._style_edit, 1)
+
+        self._check_api_btn = QPushButton("Kiểm tra API Key")
+        self._check_api_btn.setToolTip("Kiểm tra kết nối Gemini API Key đang lưu (miễn phí 0 token)")
+        self._check_api_btn.clicked.connect(self.check_gemini_connection)
+        row1.addWidget(self._check_api_btn)
         outer.addLayout(row1)
 
         # Row 2: Pipeline stage actions + live progress
@@ -790,6 +798,7 @@ class ScriptWorkspace(QWidget):
         for btn in (
             self._import_btn,
             self._clean_cn_btn,
+            self._check_api_btn,
             self._translate_btn,
             self._rewrite_btn,
             self._polish_btn,
@@ -826,6 +835,21 @@ class ScriptWorkspace(QWidget):
         if self._running:
             self._cancel_event.set()
             self._progress_label.setText("Đang hủy tác vụ AI...")
+
+    def check_gemini_connection(self, *, show_dialog: bool = True) -> None:
+        """Asynchronously probe all saved Gemini API keys without billing tokens."""
+        keys = self._container.secret_store.get_gemini_keys()
+        self._show_api_check_dialog = show_dialog
+
+        def _work(
+            _progress_cb: Callable[[PipelineProgress], None],
+            _cancel_check: Callable[[], bool],
+        ) -> list[ApiCheckResult]:
+            return self._api_checker(keys)
+
+        self._start_background_task(
+            "check_api", _work, "Đang kiểm tra kết nối Gemini API Key..."
+        )
 
     def run_translate(self) -> None:
         cn_text = self._cn_edit.toPlainText().strip()
@@ -922,6 +946,24 @@ class ScriptWorkspace(QWidget):
 
     def _on_worker_finished(self, task_name: str, payload: Any) -> None:
         self._active_worker = None
+        if task_name == "check_api":
+            results: list[ApiCheckResult] = payload
+            all_ok, summary_text = format_check_results(results)
+            ok_cnt = sum(1 for r in results if r.ok)
+            status_line = (
+                f"Hoàn thành: {ok_cnt}/{len(results)} Gemini Key kết nối tốt"
+                if all_ok
+                else f"Kiểm tra API Key: {ok_cnt}/{len(results)} hợp lệ"
+            )
+            self._set_running(False, status_line)
+            self.status_message.emit(status_line)
+            if getattr(self, "_show_api_check_dialog", True):
+                if all_ok:
+                    QMessageBox.information(self, "Kiểm tra kết nối Gemini API Key", summary_text)
+                else:
+                    QMessageBox.warning(self, "Kết quả kiểm tra Gemini API Key", summary_text)
+            return
+
         self._syncing_ui = True
         try:
             stats = PipelineStats()
