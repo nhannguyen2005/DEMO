@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -39,6 +40,7 @@ from src.tts.engine import (
     TTSProgress,
 )
 from src.tts.registry import TTSRegistry
+from src.ui.widgets.subtitle_panel import SubtitlePanel
 
 
 class _TTSWorkerSignals(QObject):
@@ -115,9 +117,22 @@ class VoiceWorkspace(QWidget):
         root.setContentsMargins(16, 14, 16, 14)
         root.setSpacing(10)
 
-        root.addWidget(self._build_provider_panel())
-        root.addWidget(self._build_segments_panel(), 1)
-        root.addWidget(self._build_action_bar())
+        self._sub_tabs = QTabWidget()
+        voice_tab = QWidget()
+        voice_layout = QVBoxLayout(voice_tab)
+        voice_layout.setContentsMargins(8, 8, 8, 8)
+        voice_layout.setSpacing(10)
+        voice_layout.addWidget(self._build_provider_panel())
+        voice_layout.addWidget(self._build_segments_panel(), 1)
+        voice_layout.addWidget(self._build_action_bar())
+
+        self.subtitle_panel = SubtitlePanel(container, parent=self)
+        self.subtitle_panel.project_modified.connect(self.project_modified.emit)
+        self.subtitle_panel.status_message.connect(self.status_message.emit)
+
+        self._sub_tabs.addTab(voice_tab, "Giọng đọc TTS & Nhịp")
+        self._sub_tabs.addTab(self.subtitle_panel, "Phụ đề tự động (SRT / ASS)")
+        root.addWidget(self._sub_tabs, 1)
 
         self.load_from_project()
 
@@ -413,6 +428,7 @@ class VoiceWorkspace(QWidget):
                 self._last_narration_wav is not None and self._last_narration_wav.is_file()
             )
             self._populate_segments_table()
+            self.subtitle_panel.load_from_project()
         finally:
             self._syncing_ui = False
 

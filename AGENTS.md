@@ -28,17 +28,17 @@ Desktop PySide6 tool for MMO Chinese-to-Vietnamese audio story production: Gemin
 ## Map
 
 - `docs/audio-story-studio/`: Master architecture, schemas, UI/pipeline specs, and phased pass plan (`README.md`).
-- `.agents/skills/dotplan/`: Installed `jamesondh/dotplan` v2 skill and templates.
+- `.agents/skills/`: Installed workspace skills (`dotplan`, `pydantic`, `python-testing-patterns`, `machine-learning`, `pandas-data-analysis`, `python-executor`).
 - `src/app/`: PySide6 application bootstrap (`main.py`), DI container (`container.py`), Dark Studio Qt theme (`theme.qss`).
 - `src/core/`: Canonical Pydantic v2 models (`models.py`), config & hardware probe (`config.py`), global `GpuLock` (`gpu_lock.py`), OS keyring secrets & redaction (`secrets.py`), atomic `project.json` store (`project_store.py`), SHA-256 cache (`cache.py`), redacted logging (`logging_setup.py`).
 - `src/ai/`: Story importer `.txt`/`.docx`/`.epub` + CN ad cleaner (`importer.py`), `GeminiKeyPool` 429 rotation (`key_pool.py`), `GeminiClient` (`gemini_client.py`), sliding-window chunker (`chunker.py`), `GlossaryStore` (`glossary.py`), CN->VI/rewrite/polish prompts (`prompts.py`), `[pause:...]` pacing parser (`pacing.py`), cached `ScriptPipeline` + HTML diff (`pipeline.py`).
 - `src/tts/`: Unified `TTSProvider` protocol (`base.py`), `TTSRegistry` (`registry.py`), SHA-256 cached `TTSEngine` (`engine.py`), 48kHz audio stitcher & `-14 LUFS` normalizer (`stitcher.py`), JSON-stdio `WorkerManager` (`worker_client.py`), and all 13 adapters (`providers/`: EdgeTTS, Gemini/Google, ElevenLabs, OpenAI, Vbee, FPT.AI async poll, Viettel AI, Fish Audio, MiniMax, local Zero-Shot `.wav/.mp3`, local RVC `.pth/.index` + EdgeTTS, local audio import).
-- `src/subtitles/`: *(planned — Pass 4)* Word/segment timestamp collector, optional `faster-whisper` aligner, SRT/ASS generator with Vietnamese styling.
+- `src/subtitles/`: Pydantic timing ingestion (`models.py`), 2-tier `SubtitleAligner` (`aligner.py` — native `WordBoundary` + segment fallback + optional `faster-whisper`), Vietnamese SRT/ASS formatter with balanced wrapping, font fallback, and karaoke `{\kf}` (`formatter.py`).
 - `src/video/`: *(planned — Pass 5–6)* Normalized coordinate math, deterministic FFmpeg `filter_complex` builder, NVENC/x264 encoder runner, quick-preview renderer, media prober (`ffprobe`).
-- `src/ui/`: PySide6 `MainWindow` 5-workspace shell (`main_window.py`), Tab 1 `ScriptWorkspace` (`widgets/script_workspace.py`), Tab 2 `VoiceWorkspace` (`widgets/voice_workspace.py`), encrypted Settings & API Keys dialog (`widgets/settings_dialog.py`), plus planned workspaces (Passes 3–7).
+- `src/ui/`: PySide6 `MainWindow` 5-workspace shell (`main_window.py`), Tab 1 `ScriptWorkspace` (`widgets/script_workspace.py`), Tab 2 `VoiceWorkspace` + `SubtitlePanel` (`widgets/voice_workspace.py`, `widgets/subtitle_panel.py`), encrypted Settings & API Keys dialog (`widgets/settings_dialog.py`), plus planned workspaces (Passes 5–7).
 - `src/batch/`: *(planned — Pass 7)* Persistent SQLite chapter queue, stage-level checkpoint/resume scheduler, GPU mutex (`max_gpu_workers=1`).
-- `workers/`: Shared stdlib NDJSON protocol (`protocol.py`), isolated `uv` Python 3.11 Zero-Shot voice clone worker (`tts_clone/`), and isolated `uv` Python 3.10/3.11 RVC worker (`rvc/`).
-- `tests/`: Unit tests (`tests/core/`, `tests/ai/`, `tests/tts/`, `tests/workers/`), headless `pytest-qt` UI tests (`tests/ui/`, `QT_QPA_PLATFORM=offscreen` via `tests/conftest.py`), and upcoming subtitle/video/batch suites.
+- `workers/`: Shared stdlib NDJSON protocol (`protocol.py`), isolated `uv` Python 3.11 workers for Zero-Shot voice cloning (`tts_clone/`), RVC conversion (`rvc/`), and optional `faster-whisper` subtitle alignment (`whisper/`).
+- `tests/`: Shared fixtures & headless Qt setup (`conftest.py`), unit & golden suites (`tests/core/`, `tests/ai/`, `tests/tts/`, `tests/subtitles/`, `tests/workers/`), headless `pytest-qt` UI tests (`tests/ui/`), and upcoming video/batch suites.
 
 ## Rules
 
@@ -51,7 +51,8 @@ Desktop PySide6 tool for MMO Chinese-to-Vietnamese audio story production: Gemin
 ### Preview & Export Parity (WYSIWYG)
 - **Normalized coordinates only for all canvas overlays.** Logos, watermarks, text banners, and subtitle boxes in `project.json` must store `[0.0, 1.0]` ratios relative to canvas width/height, never raw widget or 1080p pixel values. Both PySide6 `QGraphicsItem` placement and FFmpeg `overlay` expressions must call `src/video/coords.py`. Check: `uv run pytest tests/video/test_coords_parity.py` (once Pass 5 exists).
 - **Escape Windows paths inside FFmpeg filter strings.** Passing raw `E:\path\sub.ass` to FFmpeg `ass=` fails silently or errors because `:` is a filter option separator. Always format paths through `escape_ffmpeg_filter_path()` (`\` -> `/`, `:` -> `\:`, `'` -> `\'`). Check: `uv run pytest tests/video/test_filtergraph.py` (once Pass 5 exists).
-- **Cleanly terminate child FFmpeg/worker processes on cancel or app close.** Orphan `ffmpeg.exe` processes keep file handles locked on Windows and silently consume GPU/CPU. Send graceful stop (`q`), wait with timeout, then terminate process tree on abort/exit. Check: `uv run pytest tests/video/test_process_cleanup.py` (once Pass 5 exists).
+- **Cleanly terminate child FFmpeg/worker processes on cancel or app close.** Orphan `ffmpeg.exe` processes keep file handles locked on Windows and silently consume GPU/CPU. Send graceful stop (`q`), wait with timeout, then terminate process tree on abort/exit. Check: `uv run python -m pytest tests/video/test_process_cleanup.py` (once Pass 5 exists).
+- **ASS colors use `&HAABBGGRR` (BGR order + inverted alpha).** In Advanced SubStation Alpha, `00` is fully opaque and `FF` is fully transparent, and red/blue bytes are swapped relative to `#RRGGBB`. Always convert colors through `hex_to_ass_color()` (`src/subtitles/formatter.py`) and validate `#RRGGBB` in Pydantic models. Check: `uv run python -m pytest tests/subtitles/test_subtitles.py`.
 
 ### AI Cost, Caching & Secrets
 - **Never store API keys in project files, git, or plain logs.** Keys for Gemini and all TTS providers must live exclusively in `src/core/secrets.py` (Windows `keyring` / DPAPI) and be redacted from exception logs; `ProjectStore.save_project()` also refuses to write if secret patterns appear in `project.json`. Check: `uv run python -m pytest tests/core/test_secrets.py tests/core/test_project_store.py`.

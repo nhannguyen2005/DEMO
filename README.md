@@ -33,5 +33,5 @@ uv run python -m pytest -v
 
 ## Trạng thái hiện tại
 
-Đã hoàn thành **Pass 0 – Pass 3**: khung PySide6 & bảo mật `keyring`, Pipeline AI Gemini (dịch/viết lại/trau chuốt/nhịp), Hệ thống TTS đa nguồn (EdgeTTS + toàn bộ Cloud TTS APIs + Audio Stitcher `-14 LUFS`), và **Local Voice Clone Workers** (`workers/rvc/` cho `.pth`/`.index` + EdgeTTS, `workers/tts_clone/` cho Zero-Shot `.wav`/`.mp3`, tách venv Python 3.11 + `GpuLock` bảo vệ 6 GB VRAM RTX 4050). Tiếp theo là **Pass 4 — Phụ đề tự động (SRT/ASS) đồng bộ giọng đọc**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+Đã hoàn thành **Pass 0 – Pass 4** (và đợt trau chuốt theo các skill `pydantic`, `machine-learning`, `python-testing-patterns`, `dotplan`): khung PySide6 & bảo mật `keyring`, Pipeline AI Gemini, Hệ thống TTS đa nguồn (`-14 LUFS`), Local Voice Clone Workers (`workers/rvc/`, `workers/tts_clone/`), và **Hệ thống Phụ đề tự động SRT/ASS tiếng Việt** (`src/subtitles/`, `workers/whisper/`, `SubtitlePanel`). Tiếp theo là **Pass 5 — Bộ máy Video FFmpeg + NVENC (16:9 & 9:16, Watermark, Subtitles, BGM Auto-Ducking, Quick Preview)**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
 

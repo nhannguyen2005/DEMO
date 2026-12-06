@@ -137,6 +137,7 @@ def test_real_rvc_and_zeroshot_worker_scripts_respond_to_ping_and_shutdown() -> 
         command_overrides={
             "rvc": [sys.executable, str(repo_root / "workers" / "rvc" / "worker.py")],
             "tts_clone": [sys.executable, str(repo_root / "workers" / "tts_clone" / "worker.py")],
+            "whisper": [sys.executable, str(repo_root / "workers" / "whisper" / "worker.py")],
         },
     )
     try:
@@ -151,6 +152,10 @@ def test_real_rvc_and_zeroshot_worker_scripts_respond_to_ping_and_shutdown() -> 
         assert "device" in zs_info
         assert manager.request("tts_clone", "unload", timeout_sec=10.0)["unloaded"] is True
 
+        wh_info = manager.request("whisper", "ping", timeout_sec=10.0)
+        assert wh_info["worker"] == "whisper"
+        assert manager.request("whisper", "unload", timeout_sec=10.0)["unloaded"] is True
+
         # Input validation guards must fail fast before loading heavy models.
         with pytest.raises(WorkerError, match="f0_up_key"):
             manager.request("rvc", "convert", {"f0_up_key": 99}, timeout_sec=10.0)
@@ -159,6 +164,13 @@ def test_real_rvc_and_zeroshot_worker_scripts_respond_to_ping_and_shutdown() -> 
                 "tts_clone",
                 "synthesize",
                 {"text": "Xin chào", "speed": 9.5},
+                timeout_sec=10.0,
+            )
+        with pytest.raises(WorkerError, match="model_size"):
+            manager.request(
+                "whisper",
+                "transcribe",
+                {"audio_wav": "x.wav", "model_size": "invalid-size"},
                 timeout_sec=10.0,
             )
     finally:

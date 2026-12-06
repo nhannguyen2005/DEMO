@@ -277,6 +277,7 @@ class SettingsDialog(QDialog):
         for worker_name, friendly in (
             ("rvc", "RVC Worker (.pth + .index)"),
             ("tts_clone", "Zero-Shot Worker (.wav / .mp3)"),
+            ("whisper", "Whisper Aligner (faster-whisper)"),
         ):
             row = QHBoxLayout()
             status = self._container.worker_manager.inspect_status(worker_name, run_ping=False)
@@ -356,6 +357,7 @@ class SettingsDialog(QDialog):
         for worker_name, friendly in (
             ("rvc", "RVC Worker (.pth + .index)"),
             ("tts_clone", "Zero-Shot Worker (.wav / .mp3)"),
+            ("whisper", "Whisper Aligner (faster-whisper)"),
         ):
             status = self._container.worker_manager.inspect_status(worker_name, run_ping=False)
             lbl = self._worker_status_labels.get(worker_name)

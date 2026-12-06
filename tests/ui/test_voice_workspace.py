@@ -77,6 +77,14 @@ def test_voice_workspace_synthesizes_chapter_and_reuses_cache(
     assert fake_provider.call_count == 2
     assert "Cache hits: 2" in ws._status_label.text()
 
+    # Pass 4 SubtitlePanel generates UTF-8 subtitles.srt and subtitles.ass directly from TTS timings.
+    ws.subtitle_panel.generate_and_export_subtitles()
+    qtbot.waitUntil(lambda: not ws.subtitle_panel._running, timeout=5000)
+    assert (project_dir / "work" / "subtitles.srt").is_file()
+    assert (project_dir / "work" / "subtitles.ass").is_file()
+    assert ws.subtitle_panel._table.rowCount() >= 2
+    assert "Đoạn mở đầu truyện." in (project_dir / "work" / "subtitles.ass").read_text(encoding="utf-8")
+
 
 def test_voice_workspace_switches_rvc_and_zeroshot_controls(
     qtbot: QtBot, tmp_path: Path
