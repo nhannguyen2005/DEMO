@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from src.app.container import AppContainer
 from src.core.models import AspectRatio
+from src.ui.widgets.script_workspace import ScriptWorkspace
 from src.ui.widgets.settings_dialog import SettingsDialog
 
 WORKSPACE_SPECS: tuple[tuple[str, str, str, str], ...] = (
@@ -92,7 +93,16 @@ class MainWindow(QMainWindow):
 
         self._stack = QStackedWidget()
         self._workspace_cards: list[QWidget] = []
-        for idx, (_, heading, description, status_badge) in enumerate(WORKSPACE_SPECS):
+        self.script_workspace = ScriptWorkspace(container, parent=self)
+        self.script_workspace.status_message.connect(
+            lambda msg: self.statusBar().showMessage(msg, 4000)
+        )
+        self._workspace_cards.append(self.script_workspace)
+        self._stack.addWidget(self.script_workspace)
+
+        for idx, (_, heading, description, status_badge) in enumerate(
+            WORKSPACE_SPECS[1:], start=1
+        ):
             page = self._build_workspace_placeholder(idx, heading, description, status_badge)
             self._workspace_cards.append(page)
             self._stack.addWidget(page)
@@ -324,6 +334,7 @@ class MainWindow(QMainWindow):
 
     def create_project(self, name: str, aspect_ratio: AspectRatio = "16:9") -> Path:
         _, project_dir = self._container.create_project(name=name, aspect_ratio=aspect_ratio)
+        self.script_workspace.load_from_project()
         self.refresh_project_header()
         self.statusBar().showMessage(f"Đã tạo dự án tại: {project_dir}", 4000)
         return project_dir
@@ -352,6 +363,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Không mở được dự án", str(exc))
             return
+        self.script_workspace.load_from_project()
         self.refresh_project_header()
         self.statusBar().showMessage(f"Đã mở dự án: {selected}", 4000)
 

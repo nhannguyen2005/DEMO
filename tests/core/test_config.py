@@ -34,3 +34,4 @@ def test_resolve_ffmpeg_prefers_configured_path_and_sibling_ffprobe(tmp_path: Pa
     )
     assert ff == str(fake_ffmpeg)
     assert fp == str(fake_ffprobe)
+

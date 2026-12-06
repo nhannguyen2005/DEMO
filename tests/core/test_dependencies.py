@@ -43,3 +43,4 @@ def test_root_pyproject_excludes_heavy_ml_packages() -> None:
         f"Forbidden heavy ML packages found in root pyproject.toml: {sorted(violations)}. "
         "Move them into isolated workers/<name>/pyproject.toml."
     )
+

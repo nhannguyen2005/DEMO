@@ -321,3 +321,4 @@ class SettingsDialog(QDialog):
         self._container.save_config()
         self._container.refresh_hardware()
         self.accept()
+

@@ -67,3 +67,4 @@ def configure_logging(
         root.addHandler(file_handler)
 
     return root
+

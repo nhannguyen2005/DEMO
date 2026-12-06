@@ -259,3 +259,4 @@ class Project(BaseModel):
         self.aspect_ratio = aspect
         self.resolution = Resolution.for_aspect_ratio(aspect, fps=self.resolution.fps)
         self.subtitle_config.max_chars_per_line = 24 if aspect == "9:16" else 42
+

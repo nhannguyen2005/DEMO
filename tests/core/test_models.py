@@ -63,3 +63,4 @@ def test_subtitle_cue_and_word_timing_validate_monotonic_timestamps() -> None:
 
     with pytest.raises(ValidationError):
         WordTiming(word="Bad", start_ms=500, end_ms=200)
+

@@ -67,3 +67,4 @@ def test_mask_and_redact_secrets_and_log_filter() -> None:
     )
     assert log_filter.filter(record) is True
     assert "fpt-live-secret-987654" not in record.getMessage()
+

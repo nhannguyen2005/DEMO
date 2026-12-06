@@ -114,3 +114,4 @@ class CacheManager:
                 path.unlink(missing_ok=True)
                 removed += 1
         return removed
+

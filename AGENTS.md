@@ -31,15 +31,15 @@ Desktop PySide6 tool for MMO Chinese-to-Vietnamese audio story production: Gemin
 - `.agents/skills/dotplan/`: Installed `jamesondh/dotplan` v2 skill and templates.
 - `src/app/`: PySide6 application bootstrap (`main.py`), DI container (`container.py`), Dark Studio Qt theme (`theme.qss`).
 - `src/core/`: Canonical Pydantic v2 models (`models.py`), config & hardware probe (`config.py`), OS keyring secrets & redaction (`secrets.py`), atomic `project.json` store (`project_store.py`), SHA-256 cache (`cache.py`), redacted logging (`logging_setup.py`).
-- `src/ai/`: *(planned — Pass 1)* Gemini client (`google-genai`), multi-key pool/rate-limit backoff, CN->VI translation, copyright-safe rewrite, audio-polishing & pacing parser, glossary manager.
+- `src/ai/`: Story importer `.txt`/`.docx`/`.epub` + CN ad cleaner (`importer.py`), `GeminiKeyPool` 429 rotation (`key_pool.py`), `GeminiClient` (`gemini_client.py`), sliding-window chunker (`chunker.py`), `GlossaryStore` (`glossary.py`), CN->VI/rewrite/polish prompts (`prompts.py`), `[pause:...]` pacing parser (`pacing.py`), cached `ScriptPipeline` + HTML diff (`pipeline.py`).
 - `src/tts/`: *(planned — Pass 2–3)* Unified `TTSProvider` protocol, segment synthesizer & hash cache, EdgeTTS, cloud API adapters (Gemini/Google, ElevenLabs, OpenAI, Vbee, FPT.AI, Viettel AI, Fish Audio, MiniMax), local worker bridges (Zero-Shot & RVC), audio stitcher & LUFS normalizer.
 - `src/subtitles/`: *(planned — Pass 4)* Word/segment timestamp collector, optional `faster-whisper` aligner, SRT/ASS generator with Vietnamese styling.
 - `src/video/`: *(planned — Pass 5–6)* Normalized coordinate math, deterministic FFmpeg `filter_complex` builder, NVENC/x264 encoder runner, quick-preview renderer, media prober (`ffprobe`).
-- `src/ui/`: PySide6 `MainWindow` 5-workspace shell (`main_window.py`), encrypted Settings & API Keys dialog (`widgets/settings_dialog.py`), plus planned workspaces (Passes 1–7).
+- `src/ui/`: PySide6 `MainWindow` 5-workspace shell (`main_window.py`), Tab 1 `ScriptWorkspace` (`widgets/script_workspace.py`), encrypted Settings & API Keys dialog (`widgets/settings_dialog.py`), plus planned workspaces (Passes 2–7).
 - `src/batch/`: *(planned — Pass 7)* Persistent SQLite chapter queue, stage-level checkpoint/resume scheduler, GPU mutex (`max_gpu_workers=1`).
 - `workers/tts_clone/`: *(planned — Pass 3)* Isolated `uv` Python 3.11 venv & JSON-stdio worker for Zero-Shot voice cloning (`.wav`/`.mp3` reference).
 - `workers/rvc/`: *(planned — Pass 3)* Isolated `uv` Python 3.10/3.11 venv & JSON-stdio worker for RVC (`.pth` + `.index`) conversion over EdgeTTS.
-- `tests/`: Unit tests (`tests/core/`), headless `pytest-qt` UI tests (`tests/ui/`, `QT_QPA_PLATFORM=offscreen` via `tests/conftest.py`), and upcoming provider/filtergraph/batch suites.
+- `tests/`: Unit tests (`tests/core/`, `tests/ai/`), headless `pytest-qt` UI tests (`tests/ui/`, `QT_QPA_PLATFORM=offscreen` via `tests/conftest.py`), and upcoming TTS/video/batch suites.
 
 ## Rules
 

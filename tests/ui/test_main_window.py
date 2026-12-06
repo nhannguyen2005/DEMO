@@ -57,3 +57,4 @@ def test_main_window_workspaces_project_lifecycle_and_settings(
 
     window.refresh_status_bar()
     assert "2" in window._gemini_status_pill.text()
+

@@ -231,3 +231,53 @@ QScrollBar::handle:vertical {
 QScrollBar::handle:vertical:hover {
     background: #3D4A63;
 }
+
+QTextBrowser {
+    background-color: #0F1218;
+    border: 1px solid #2A3242;
+    border-radius: 6px;
+    padding: 6px;
+}
+
+QTableWidget {
+    background-color: #0F1218;
+    alternate-background-color: #141822;
+    border: 1px solid #2A3242;
+    border-radius: 6px;
+    gridline-color: #232A38;
+    selection-background-color: #1F3256;
+}
+
+QHeaderView::section {
+    background-color: #1A202D;
+    color: #CBD5E1;
+    padding: 6px 8px;
+    border: none;
+    border-right: 1px solid #262E3F;
+    border-bottom: 1px solid #262E3F;
+    font-weight: 600;
+}
+
+QProgressBar {
+    background-color: #0F1218;
+    border: 1px solid #2A3242;
+    border-radius: 5px;
+    text-align: center;
+    font-size: 11px;
+    height: 18px;
+}
+
+QProgressBar::chunk {
+    background-color: #2563EB;
+    border-radius: 4px;
+}
+
+QSplitter::handle {
+    background-color: #222938;
+    width: 3px;
+}
+
+QSplitter::handle:hover {
+    background-color: #3B82F6;
+}
+

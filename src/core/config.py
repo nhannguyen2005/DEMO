@@ -168,3 +168,4 @@ class ConfigStore:
     def save(self, config: AppConfig) -> Path:
         atomic_write_text(self._config_path, config.model_dump_json(indent=2))
         return self._config_path
+

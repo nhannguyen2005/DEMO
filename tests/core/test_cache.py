@@ -59,3 +59,4 @@ def test_cache_manager_put_get_stats_and_clear(tmp_path: Path) -> None:
     assert removed == 1
     assert cache.get_bytes("tts", key, ".wav") is None
     assert cache.get_json("ai", "k1") == {"translated": "Xin chào"}
+

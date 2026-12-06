@@ -47,3 +47,4 @@ def test_save_project_blocks_accidental_secret_leak(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="API key or secret"):
         store.save_project(project, project_dir)
+

@@ -33,5 +33,5 @@ uv run python -m pytest -v
 
 ## Trạng thái hiện tại
 
-Đã hoàn thành **Pass 0** (khung dự án `uv`, lõi schema `project.json`, bảo mật API key qua Windows `keyring`, cache SHA-256, khung giao diện PySide6 5 workspace & hộp thoại Cài đặt). Tiếp theo là **Pass 1 — Pipeline AI Gemini**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+Đã hoàn thành **Pass 0** (khung dự án `uv`, lõi schema `project.json`, bảo mật `keyring`, khung PySide6 & Settings) và **Pass 1** (Pipeline AI Gemini: nhập `.txt`/`.docx`/`.epub`, Glossary bộ truyện, dịch có ngữ cảnh trượt, viết lại tránh bản quyền 3 cấp độ kèm Diff 3 cột, trau chuốt văn nói & tách đoạn gắn `[pause]`). Tiếp theo là **Pass 2 — TTS Đa Nguồn (EdgeTTS + toàn bộ Cloud AI TTS APIs) & Audio Stitcher**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
 

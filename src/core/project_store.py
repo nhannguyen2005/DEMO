@@ -111,3 +111,4 @@ class ProjectStore:
                     continue
         found.sort(key=lambda item: item[0], reverse=True)
         return [(name, pdir) for _, name, pdir in found]
+
