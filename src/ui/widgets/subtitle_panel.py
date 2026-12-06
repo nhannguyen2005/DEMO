@@ -386,3 +386,4 @@ class SubtitlePanel(QWidget):
         self._generate_btn.setEnabled(True)
         self._summary_label.setText("Lỗi tạo phụ đề")
         QMessageBox.critical(self, "Lỗi phụ đề", error_msg)
+

@@ -13,6 +13,7 @@ from src.core.models import AspectRatio, Project
 from src.core.project_store import ProjectStore
 from src.core.secrets import SecretStore
 from src.tts.worker_client import WorkerManager
+from src.video.encoder import VideoEncoder
 
 logger = logging.getLogger("audio_story_studio.app.container")
 
@@ -32,6 +33,7 @@ class AppContainer:
     worker_manager: WorkerManager
     current_project: Project | None = field(default=None)
     current_project_dir: Path | None = field(default=None)
+    _active_encoders: list[VideoEncoder] = field(default_factory=list)
 
     @classmethod
     def create_default(
@@ -120,8 +122,19 @@ class AppContainer:
             forbidden_secrets=self.secret_store.active_secret_values(),
         )
 
+    def create_video_encoder(self) -> VideoEncoder:
+        encoder = VideoEncoder(
+            ffmpeg_path=self.hardware.ffmpeg_path or "",
+            gpu_lock=self.gpu_lock,
+        )
+        self._active_encoders.append(encoder)
+        return encoder
+
     def shutdown(self) -> None:
-        """Cleanly terminate all managed ML workers and release VRAM on app exit."""
+        """Cleanly terminate all managed ML workers and FFmpeg processes on app exit."""
+        for enc in list(self._active_encoders):
+            enc.cancel_all()
+        self._active_encoders.clear()
         self.worker_manager.shutdown_all()
 
 

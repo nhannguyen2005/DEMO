@@ -240,3 +240,4 @@ def test_subtitle_aligner_auto_timings_whisper_worker_and_export(tmp_path: Path)
         assert w_cues[1].text == "Gió lạnh"
     finally:
         workers.shutdown_all()
+

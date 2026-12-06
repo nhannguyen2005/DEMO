@@ -70,3 +70,4 @@ class SubtitleExportResult(BaseModel):
     source_used: str
     font_resolved: str
     font_fallback_used: bool = False
+

@@ -36,7 +36,7 @@
 | **Pass 2** | Core TTS Engine + EdgeTTS + Audio Stitcher + Cache + All Cloud TTS API Adapters | Cao (contract) | `DONE` | `ruff` xanh, `36 passed` (`tests/tts/`, `tests/ui/test_voice_workspace.py`) |
 | **Pass 3** | Local Voice Clone Workers (Zero-Shot `.wav/.mp3` & RVC `.pth/.index` + EdgeTTS) | Cao (CUDA/venv) | `DONE` | `ruff` xanh, `44 passed` (`tests/workers/`, `tests/tts/test_local_clone.py`, `GpuLock` & single-worker VRAM enforcement) |
 | **Pass 4** | Phụ đề tự động (SRT/ASS) đồng bộ theo giọng đọc + Optional `faster-whisper` | Trung bình | `DONE` | `ruff` xanh, `72 passed` (golden tests dấu tiếng Việt UTF-8, ASS BGR/alpha, 16:9 & 9:16, Karaoke, Whisper stub) |
-| **Pass 5** | Bộ máy Video FFmpeg + NVENC (16:9, 9:16, Watermark, Subtitles, Quick Preview) | Cao (WYSIWYG) | `TODO` | Golden test `filter_complex`, escape path Windows, render 10s preview bằng NVENC < 3s |
+| **Pass 5** | Bộ máy Video FFmpeg + NVENC (16:9, 9:16, Watermark, Subtitles, Quick Preview) | Cao (WYSIWYG) | `DONE` | `ruff` xanh, `86 passed` (golden `filter_complex`, escape path Windows tiếng Việt, process cleanup, smoke test render thật 2s + PyAV) |
 | **Pass 6** | Trình biên tập Video kéo thả PySide6 (Canvas + Timeline đa track + Preview Player) | Trung bình | `TODO` | Kéo thả video nền/logo/watermark/BGM/sub, Undo/Redo, Preview khớp 100% file xuất |
 | **Pass 7** | Hàng đợi xử lý hàng loạt nhiều chương (Batch Queue + Template + Resume + GPU Lock) | Cao (SQLite state) | `TODO` | Nạp 10+ chương, tạm dừng/chạy tiếp đúng chặng lỗi, không tốn lại API, `max_gpu_workers=1` |
 | **Pass 8** | Hoàn thiện UX, Đóng gói chạy tiện lợi (`.bat` / launcher), Audit & Stress Test | Thấp | `TODO` | Chạy end-to-end 1 tập hoàn chỉnh 16:9 & 9:16, zero orphan process, tài liệu hướng dẫn |
@@ -49,7 +49,7 @@
 
 | Thành phần | Hiện trạng đo được | Ghi chú thiết kế |
 |---|---|---|
-| **Workspace** | `e:\Tool` (đã hoàn thành **Pass 0 – Pass 4** + Polish theo skills `pydantic`, `machine-learning`, `python-testing-patterns`, `dotplan`) | Sẵn sàng bước vào **Pass 5 (Bộ máy Video FFmpeg + NVENC & Quick Preview)** |
+| **Workspace** | `e:\Tool` (đã hoàn thành **Pass 0 – Pass 5**: Core, AI Gemini, Multi-TTS + Local Clone, Subtitles SRT/ASS, và Bộ máy Video FFmpeg + NVENC + PyAV Quick Preview) | Sẵn sàng bước vào **Pass 6 (Trình biên tập Video kéo thả & Preview trực quan PySide6)** |
 | **GPU** | `NVIDIA GeForce RTX 4050 Laptop GPU` — **6141 MiB (~6 GB VRAM)**, Driver `610.78` | Hỗ trợ kiến trúc Ada Lovelace (`h264_nvenc`, `hevc_nvenc`, CUDA). **Giới hạn 6 GB VRAM** buộc phải khóa chạy tuần tự các model AI cục bộ |
 | **FFmpeg** | `D:\dowload\ffmpeg\bin\ffmpeg.exe` (`2026-07-30-git-2ae2413488-full_build-www.gyan.dev`) | Đã biên dịch sẵn `--enable-libass`, `--enable-libx264`, `--enable-nvenc`, `--enable-libfreetype`, `--enable-libharfbuzz`, `--enable-librubberband`, `--enable-whisper` |
 | **Python & Package Manager** | Có `uv.exe` (`C:\Users\Trong Nhan\.local\bin\uv.exe`) và hệ thống có Python 3.13 (`...\Python313\python.exe`) | Sẽ dùng `uv python install 3.12` cho App PySide6 chính, và `uv` venv riêng Python `3.10`/`3.11` cho các worker AI (`workers/rvc/`, `workers/tts_clone/`) để tránh xung đột `torch`/`numpy`/PySide6 |

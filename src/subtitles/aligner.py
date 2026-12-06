@@ -339,3 +339,4 @@ class SubtitleAligner:
             max_chars_per_line=cfg.max_chars_per_line,
             max_lines=cfg.max_lines,
         )
+

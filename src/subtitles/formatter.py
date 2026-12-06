@@ -342,3 +342,4 @@ def export_project_subtitles(
         font_resolved=resolved_font,
         font_fallback_used=fallback_used,
     )
+
