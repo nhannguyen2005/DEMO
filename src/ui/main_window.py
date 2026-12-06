@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from src.app.container import AppContainer
 from src.core.models import AspectRatio
+from src.ui.widgets.batch_workspace import BatchWorkspace
 from src.ui.widgets.editor_workspace import EditorWorkspace
 from src.ui.widgets.export_workspace import ExportWorkspace
 from src.ui.widgets.script_workspace import ScriptWorkspace
@@ -128,12 +128,13 @@ class MainWindow(QMainWindow):
         self._workspace_cards.append(self.export_workspace)
         self._stack.addWidget(self.export_workspace)
 
-        for idx, (_, heading, description, status_badge) in enumerate(
-            WORKSPACE_SPECS[4:], start=4
-        ):
-            page = self._build_workspace_placeholder(idx, heading, description, status_badge)
-            self._workspace_cards.append(page)
-            self._stack.addWidget(page)
+        self.batch_workspace = BatchWorkspace(container, parent=self)
+        self.batch_workspace.status_message.connect(
+            lambda msg: self.statusBar().showMessage(msg, 4000)
+        )
+        self.batch_workspace.open_project_requested.connect(self.open_project_path)
+        self._workspace_cards.append(self.batch_workspace)
+        self._stack.addWidget(self.batch_workspace)
         right_layout.addWidget(self._stack, 1)
 
         outer.addWidget(right_panel, 1)
@@ -224,60 +225,6 @@ class MainWindow(QMainWindow):
 
         return bar
 
-    def _build_workspace_placeholder(
-        self,
-        index: int,
-        heading: str,
-        description: str,
-        status_badge: str,
-    ) -> QWidget:
-        wrapper = QWidget()
-        outer = QVBoxLayout(wrapper)
-        outer.setContentsMargins(24, 24, 24, 24)
-        outer.setSpacing(16)
-
-        card = QFrame()
-        card.setObjectName("workspaceCard")
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(24, 24, 24, 24)
-        card_layout.setSpacing(12)
-
-        badge = QLabel(status_badge)
-        badge.setProperty("pill", "info")
-        badge.setSizePolicy(badge.sizePolicy().horizontalPolicy(), badge.sizePolicy().verticalPolicy())
-        badge_row = QHBoxLayout()
-        badge_row.addWidget(badge)
-        badge_row.addStretch()
-        card_layout.addLayout(badge_row)
-
-        title = QLabel(heading)
-        title.setObjectName("workspaceHeading")
-        title.setWordWrap(True)
-        card_layout.addWidget(title)
-
-        desc = QLabel(description)
-        desc.setObjectName("workspaceSubheading")
-        desc.setWordWrap(True)
-        card_layout.addWidget(desc)
-
-        if index == 0:
-            actions = QHBoxLayout()
-            actions.setSpacing(10)
-            quick_new = QPushButton("Tạo dự án truyện đầu tiên")
-            quick_new.setProperty("primary", True)
-            quick_new.clicked.connect(self.prompt_create_project)
-            quick_keys = QPushButton("Nhập Gemini / TTS API Keys")
-            quick_keys.clicked.connect(self.open_settings_dialog)
-            actions.addWidget(quick_new)
-            actions.addWidget(quick_keys)
-            actions.addStretch()
-            card_layout.addSpacing(8)
-            card_layout.addLayout(actions)
-
-        outer.addWidget(card)
-        outer.addStretch()
-        return wrapper
-
     def _build_status_bar(self) -> None:
         status = self.statusBar()
         self._ffmpeg_status_pill = QLabel()
@@ -303,6 +250,8 @@ class MainWindow(QMainWindow):
                 self.editor_workspace.load_from_project()
             elif index == 3:
                 self.export_workspace.load_from_project()
+            elif index == 4:
+                self.batch_workspace.refresh_jobs()
 
     def refresh_project_header(self) -> None:
         project = self._container.current_project
@@ -398,16 +347,9 @@ class MainWindow(QMainWindow):
         aspect: AspectRatio = self._aspect_combo.currentData() or "16:9"
         self.create_project(name.strip(), aspect_ratio=aspect)
 
-    def prompt_open_project(self) -> None:
-        selected = QFileDialog.getExistingDirectory(
-            self,
-            "Chọn thư mục dự án chứa project.json",
-            str(self._container.projects_root_path()),
-        )
-        if not selected:
-            return
+    def open_project_path(self, path_str: str) -> None:
         try:
-            self._container.open_project(Path(selected))
+            self._container.open_project(Path(path_str))
         except Exception as exc:
             QMessageBox.critical(self, "Không mở được dự án", str(exc))
             return
@@ -416,7 +358,18 @@ class MainWindow(QMainWindow):
         self.editor_workspace.load_from_project()
         self.export_workspace.load_from_project()
         self.refresh_project_header()
-        self.statusBar().showMessage(f"Đã mở dự án: {selected}", 4000)
+        self.switch_workspace(2)
+        self.statusBar().showMessage(f"Đã mở dự án: {path_str}", 4000)
+
+    def prompt_open_project(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            "Chọn thư mục dự án chứa project.json",
+            str(self._container.projects_root_path()),
+        )
+        if not selected:
+            return
+        self.open_project_path(selected)
 
     def save_current_project(self) -> None:
         try:
@@ -435,6 +388,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.editor_workspace.stop_live_playback()
+        self.batch_workspace.stop_if_running()
         self._container.gpu_lock.remove_listener(self._emit_gpu_owner_changed)
         self._container.shutdown()
         super().closeEvent(event)

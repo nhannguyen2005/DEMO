@@ -6,6 +6,8 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from src.batch.db import BatchDatabase
+from src.batch.runner import BatchRunner
 from src.core.cache import CacheManager
 from src.core.config import AppConfig, ConfigStore, HardwareInfo, detect_hardware
 from src.core.gpu_lock import GpuLock
@@ -31,6 +33,7 @@ class AppContainer:
     hardware: HardwareInfo
     gpu_lock: GpuLock
     worker_manager: WorkerManager
+    batch_db: BatchDatabase
     current_project: Project | None = field(default=None)
     current_project_dir: Path | None = field(default=None)
     _active_encoders: list[VideoEncoder] = field(default_factory=list)
@@ -52,6 +55,8 @@ class AppContainer:
         hardware = detect_hardware(config) if probe_hardware else HardwareInfo()
         gpu_lock = GpuLock()
         worker_manager = WorkerManager(root)
+        batch_db = BatchDatabase(_resolve_path(root, config.data_root) / "queue.db")
+        batch_db.recover_interrupted_items()
 
         container = cls(
             base_dir=root,
@@ -63,6 +68,7 @@ class AppContainer:
             hardware=hardware,
             gpu_lock=gpu_lock,
             worker_manager=worker_manager,
+            batch_db=batch_db,
         )
 
         # Auto-open last project if it still exists on disk.
@@ -84,6 +90,11 @@ class AppContainer:
 
     def data_root_path(self) -> Path:
         return _resolve_path(self.base_dir, self.config.data_root)
+
+    def templates_root_path(self) -> Path:
+        path = self.data_root_path() / "templates"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
 
     def refresh_hardware(self) -> HardwareInfo:
         self.hardware = detect_hardware(self.config)
@@ -130,12 +141,25 @@ class AppContainer:
         self._active_encoders.append(encoder)
         return encoder
 
+    def create_batch_runner(self) -> BatchRunner:
+        return BatchRunner(
+            self.batch_db,
+            projects_root=self.projects_root_path(),
+            project_store=self.project_store,
+            cache_manager=self.cache_manager,
+            secret_store=self.secret_store,
+            gpu_lock=self.gpu_lock,
+            worker_manager=self.worker_manager,
+            ffmpeg_path=self.hardware.ffmpeg_path or None,
+        )
+
     def shutdown(self) -> None:
-        """Cleanly terminate all managed ML workers and FFmpeg processes on app exit."""
+        """Cleanly terminate all managed ML workers, FFmpeg processes, and SQLite DB on app exit."""
         for enc in list(self._active_encoders):
             enc.cancel_all()
         self._active_encoders.clear()
         self.worker_manager.shutdown_all()
+        self.batch_db.close()
 
 
 def _resolve_path(base_dir: Path, raw_path: str) -> Path:
