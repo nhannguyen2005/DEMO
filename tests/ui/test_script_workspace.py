@@ -107,3 +107,4 @@ def test_script_workspace_end_to_end_import_pipeline_glossary_and_save(
     assert "Hàn Lập" in reloaded.source.translated_text
     assert "bầu trời đầy sao" in reloaded.source.rewritten_text
     assert len(reloaded.segments) == 2
+

@@ -160,3 +160,4 @@ def load_story_file(path: Path, *, clean: bool = True) -> str:
     else:
         raise ValueError(f"Unsupported story file extension: {suffix} (expected .txt, .docx, .epub)")
     return clean_chinese_source(content) if clean else content
+

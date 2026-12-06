@@ -42,3 +42,4 @@ def test_parse_script_to_segments_and_round_trip() -> None:
     assert [(s.text, s.pause_before_ms, s.pause_after_ms) for s in reparsed] == [
         (s.text, s.pause_before_ms, s.pause_after_ms) for s in segments
     ]
+

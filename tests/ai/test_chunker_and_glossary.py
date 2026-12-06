@@ -67,3 +67,4 @@ def test_glossary_store_merge_fingerprint_and_json_parser(tmp_path: Path) -> Non
     prompt_str = format_glossary_for_prompt(merged)
     assert "王林 => Vương Lâm [character]" in prompt_str
     assert "恒岳派 => Hằng Nhạc Phái [location]" in prompt_str
+

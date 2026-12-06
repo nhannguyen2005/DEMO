@@ -135,3 +135,4 @@ def parse_glossary_suggestions(raw_text: str) -> list[GlossaryEntry]:
             GlossaryEntry(source=source, target=target, category=category, notes=notes)  # type: ignore[arg-type]
         )
     return merge_glossary_entries([], suggestions)
+

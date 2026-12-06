@@ -29,6 +29,7 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
 markers = [
     "live_api: opt-in tests calling paid/live external APIs",
     "integration: integration tests invoking real EdgeTTS, FFmpeg, or local workers",

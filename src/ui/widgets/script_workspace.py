@@ -1008,3 +1008,4 @@ class ScriptWorkspace(QWidget):
         self._active_worker = None
         self._set_running(False, "Đã hủy tác vụ AI")
         self.status_message.emit("Đã hủy tác vụ Gemini AI.")
+

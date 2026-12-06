@@ -24,6 +24,7 @@ from src.app.container import AppContainer
 from src.core.models import AspectRatio
 from src.ui.widgets.script_workspace import ScriptWorkspace
 from src.ui.widgets.settings_dialog import SettingsDialog
+from src.ui.widgets.voice_workspace import VoiceWorkspace
 
 WORKSPACE_SPECS: tuple[tuple[str, str, str, str], ...] = (
     (
@@ -100,8 +101,15 @@ class MainWindow(QMainWindow):
         self._workspace_cards.append(self.script_workspace)
         self._stack.addWidget(self.script_workspace)
 
+        self.voice_workspace = VoiceWorkspace(container, parent=self)
+        self.voice_workspace.status_message.connect(
+            lambda msg: self.statusBar().showMessage(msg, 4000)
+        )
+        self._workspace_cards.append(self.voice_workspace)
+        self._stack.addWidget(self.voice_workspace)
+
         for idx, (_, heading, description, status_badge) in enumerate(
-            WORKSPACE_SPECS[1:], start=1
+            WORKSPACE_SPECS[2:], start=2
         ):
             page = self._build_workspace_placeholder(idx, heading, description, status_badge)
             self._workspace_cards.append(page)
@@ -266,6 +274,8 @@ class MainWindow(QMainWindow):
         if 0 <= index < self._stack.count():
             self._stack.setCurrentIndex(index)
             self._nav_buttons[index].setChecked(True)
+            if index == 1:
+                self.voice_workspace.load_from_project()
 
     def refresh_project_header(self) -> None:
         project = self._container.current_project
@@ -335,6 +345,7 @@ class MainWindow(QMainWindow):
     def create_project(self, name: str, aspect_ratio: AspectRatio = "16:9") -> Path:
         _, project_dir = self._container.create_project(name=name, aspect_ratio=aspect_ratio)
         self.script_workspace.load_from_project()
+        self.voice_workspace.load_from_project()
         self.refresh_project_header()
         self.statusBar().showMessage(f"Đã tạo dự án tại: {project_dir}", 4000)
         return project_dir
@@ -364,6 +375,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Không mở được dự án", str(exc))
             return
         self.script_workspace.load_from_project()
+        self.voice_workspace.load_from_project()
         self.refresh_project_header()
         self.statusBar().showMessage(f"Đã mở dự án: {selected}", 4000)
 

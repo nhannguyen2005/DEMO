@@ -122,3 +122,4 @@ def build_polish_prompt(*, script_text: str, storytelling_style: str) -> str:
         "4. KHÔNG giải thích, KHÔNG dùng markdown (**in đậm**, # tiêu đề), chỉ trả về kịch bản sạch có thẻ [pause:...].\n\n"
         f"KỊCH BẢN CẦN TRAU CHUỐT:\n\"\"\"\n{script_text}\n\"\"\""
     )
+

@@ -164,7 +164,7 @@ QLabel[pill="info"] {
     font-weight: 600;
 }
 
-QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox {
+QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background-color: #0F1218;
     border: 1px solid #2A3242;
     border-radius: 6px;

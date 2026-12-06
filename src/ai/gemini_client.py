@@ -173,3 +173,4 @@ class GeminiClient:
             chunk = min(step, remaining)
             self._sleep(chunk)
             remaining -= chunk
+

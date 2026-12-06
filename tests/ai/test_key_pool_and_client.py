@@ -77,3 +77,4 @@ def test_gemini_client_disables_invalid_key_and_supports_cancel() -> None:
 
     with pytest.raises(NoAvailableGeminiKeyError):
         GeminiKeyPool([])
+

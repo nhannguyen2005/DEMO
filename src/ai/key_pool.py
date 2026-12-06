@@ -133,3 +133,4 @@ class GeminiKeyPool:
                 if state.key == key:
                     state.invalid = True
                     break
+

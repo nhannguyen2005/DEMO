@@ -78,3 +78,4 @@ def test_load_story_file_supports_docx_and_epub(tmp_path: Path) -> None:
     epub_text = load_story_file(epub_path)
     assert "第一章" in epub_text
     assert "长夜漫漫，星河璀璨。" in epub_text
+

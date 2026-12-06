@@ -462,3 +462,4 @@ class ScriptPipeline:
     def _check_cancelled(cancel_check: CancelCheck | None) -> None:
         if cancel_check and cancel_check():
             raise GenerationCancelledError("Đã hủy tác vụ AI theo yêu cầu người dùng.")
+

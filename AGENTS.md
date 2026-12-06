@@ -32,14 +32,14 @@ Desktop PySide6 tool for MMO Chinese-to-Vietnamese audio story production: Gemin
 - `src/app/`: PySide6 application bootstrap (`main.py`), DI container (`container.py`), Dark Studio Qt theme (`theme.qss`).
 - `src/core/`: Canonical Pydantic v2 models (`models.py`), config & hardware probe (`config.py`), OS keyring secrets & redaction (`secrets.py`), atomic `project.json` store (`project_store.py`), SHA-256 cache (`cache.py`), redacted logging (`logging_setup.py`).
 - `src/ai/`: Story importer `.txt`/`.docx`/`.epub` + CN ad cleaner (`importer.py`), `GeminiKeyPool` 429 rotation (`key_pool.py`), `GeminiClient` (`gemini_client.py`), sliding-window chunker (`chunker.py`), `GlossaryStore` (`glossary.py`), CN->VI/rewrite/polish prompts (`prompts.py`), `[pause:...]` pacing parser (`pacing.py`), cached `ScriptPipeline` + HTML diff (`pipeline.py`).
-- `src/tts/`: *(planned — Pass 2–3)* Unified `TTSProvider` protocol, segment synthesizer & hash cache, EdgeTTS, cloud API adapters (Gemini/Google, ElevenLabs, OpenAI, Vbee, FPT.AI, Viettel AI, Fish Audio, MiniMax), local worker bridges (Zero-Shot & RVC), audio stitcher & LUFS normalizer.
+- `src/tts/`: Unified `TTSProvider` protocol (`base.py`), `TTSRegistry` (`registry.py`), SHA-256 cached `TTSEngine` (`engine.py`), 48kHz audio stitcher & `-14 LUFS` normalizer (`stitcher.py`), and adapters (`providers/`: EdgeTTS, Gemini/Google, ElevenLabs, OpenAI, Vbee, FPT.AI async poll, Viettel AI, Fish Audio, MiniMax, local audio import; local clone workers planned in Pass 3).
 - `src/subtitles/`: *(planned — Pass 4)* Word/segment timestamp collector, optional `faster-whisper` aligner, SRT/ASS generator with Vietnamese styling.
 - `src/video/`: *(planned — Pass 5–6)* Normalized coordinate math, deterministic FFmpeg `filter_complex` builder, NVENC/x264 encoder runner, quick-preview renderer, media prober (`ffprobe`).
-- `src/ui/`: PySide6 `MainWindow` 5-workspace shell (`main_window.py`), Tab 1 `ScriptWorkspace` (`widgets/script_workspace.py`), encrypted Settings & API Keys dialog (`widgets/settings_dialog.py`), plus planned workspaces (Passes 2–7).
+- `src/ui/`: PySide6 `MainWindow` 5-workspace shell (`main_window.py`), Tab 1 `ScriptWorkspace` (`widgets/script_workspace.py`), Tab 2 `VoiceWorkspace` (`widgets/voice_workspace.py`), encrypted Settings & API Keys dialog (`widgets/settings_dialog.py`), plus planned workspaces (Passes 3–7).
 - `src/batch/`: *(planned — Pass 7)* Persistent SQLite chapter queue, stage-level checkpoint/resume scheduler, GPU mutex (`max_gpu_workers=1`).
 - `workers/tts_clone/`: *(planned — Pass 3)* Isolated `uv` Python 3.11 venv & JSON-stdio worker for Zero-Shot voice cloning (`.wav`/`.mp3` reference).
 - `workers/rvc/`: *(planned — Pass 3)* Isolated `uv` Python 3.10/3.11 venv & JSON-stdio worker for RVC (`.pth` + `.index`) conversion over EdgeTTS.
-- `tests/`: Unit tests (`tests/core/`, `tests/ai/`), headless `pytest-qt` UI tests (`tests/ui/`, `QT_QPA_PLATFORM=offscreen` via `tests/conftest.py`), and upcoming TTS/video/batch suites.
+- `tests/`: Unit tests (`tests/core/`, `tests/ai/`, `tests/tts/`), headless `pytest-qt` UI tests (`tests/ui/`, `QT_QPA_PLATFORM=offscreen` via `tests/conftest.py`), and upcoming worker/subtitle/video/batch suites.
 
 ## Rules
 
@@ -56,7 +56,7 @@ Desktop PySide6 tool for MMO Chinese-to-Vietnamese audio story production: Gemin
 
 ### AI Cost, Caching & Secrets
 - **Never store API keys in project files, git, or plain logs.** Keys for Gemini and all TTS providers must live exclusively in `src/core/secrets.py` (Windows `keyring` / DPAPI) and be redacted from exception logs; `ProjectStore.save_project()` also refuses to write if secret patterns appear in `project.json`. Check: `uv run python -m pytest tests/core/test_secrets.py tests/core/test_project_store.py`.
-- **Content-addressed TTS segment caching & checkpointed batch stages.** Cache synthesized audio by `sha256(text, provider, voice_id, speed, pitch, model_hash, sample_rate)` so editing one sentence or retrying a failed batch chapter never re-bills Gemini or paid TTS APIs. Check: `uv run pytest tests/tts/test_cache.py` (once Pass 2 exists).
+- **Content-addressed TTS segment caching & checkpointed batch stages.** Cache synthesized audio by `sha256(text, provider, voice_id, speed, pitch, model_hash, sample_rate)` so editing one sentence or retrying a failed batch chapter never re-bills Gemini or paid TTS APIs. Check: `uv run python -m pytest tests/tts/test_cache.py`.
 
 ### Qt UI Stability
 - **Never run network I/O, ML inference, or FFmpeg on the Qt main thread.** Blocking the GUI thread freezes drag-and-drop and crashes Windows responsiveness ("Not Responding"). All async work must run in `QThreadPool`/`QProcess` workers communicating via typed Qt signals. Check: manual: verify UI remains responsive (60fps drag/scrub) during Gemini translate, TTS synthesis, and NVENC export.

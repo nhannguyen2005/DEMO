@@ -33,5 +33,5 @@ uv run python -m pytest -v
 
 ## Trạng thái hiện tại
 
-Đã hoàn thành **Pass 0** (khung dự án `uv`, lõi schema `project.json`, bảo mật `keyring`, khung PySide6 & Settings) và **Pass 1** (Pipeline AI Gemini: nhập `.txt`/`.docx`/`.epub`, Glossary bộ truyện, dịch có ngữ cảnh trượt, viết lại tránh bản quyền 3 cấp độ kèm Diff 3 cột, trau chuốt văn nói & tách đoạn gắn `[pause]`). Tiếp theo là **Pass 2 — TTS Đa Nguồn (EdgeTTS + toàn bộ Cloud AI TTS APIs) & Audio Stitcher**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+Đã hoàn thành **Pass 0** (khung dự án `uv`, lõi schema `project.json`, bảo mật `keyring`, khung PySide6 & Settings), **Pass 1** (Pipeline AI Gemini: nhập `.txt`/`.docx`/`.epub`, Glossary, dịch ngữ cảnh trượt, viết lại tránh bản quyền 3 cấp độ + Diff 3 cột, trau chuốt & tách `[pause]`), và **Pass 2** (Core TTS Engine + EdgeTTS + toàn bộ Cloud TTS API adapters + Audio Stitcher `-14 LUFS` + Cache SHA-256 + Tab 2 `VoiceWorkspace`). Tiếp theo là **Pass 3 — Local Voice Clone Workers (Zero-Shot `.wav/.mp3` & RVC `.pth/.index`)**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
 

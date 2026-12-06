@@ -94,3 +94,4 @@ def split_into_chunks(
             prefix = prev_body[-overlap_chars:].strip()
         result.append(TextChunk(index=idx, text=body, context_prefix=prefix))
     return result
+

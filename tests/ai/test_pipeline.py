@@ -96,3 +96,4 @@ def test_compute_diff_summary_highlights_changes_and_ratio() -> None:
     assert diff.right_words > 0
     assert "#3B2814" in diff.left_html
     assert "#172E4A" in diff.right_html
+
