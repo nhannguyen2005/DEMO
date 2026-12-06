@@ -50,6 +50,76 @@ class RenderResult:
     fell_back_to_cpu: bool
 
 
+@dataclass(frozen=True)
+class ExportEstimate:
+    """Estimated output file size and render time before launching FFmpeg."""
+
+    estimated_size_mb: float
+    estimated_render_sec: float
+    video_bitrate_kbps: int
+    audio_bitrate_kbps: int
+    summary_text: str
+
+
+def _parse_audio_bitrate_kbps(raw: str) -> int:
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    return max(64, min(512, int(digits))) if digits else 192
+
+
+def _format_eta(seconds: float) -> str:
+    sec = max(1, int(round(seconds)))
+    if sec < 60:
+        return f"~{sec} giây"
+    mins, rem = divmod(sec, 60)
+    return f"~{mins} phút {rem:02d}s"
+
+
+def estimate_export_metrics(
+    *,
+    duration_ms: int,
+    width: int,
+    height: int,
+    fps: int,
+    codec: str,
+    cq_or_crf: int,
+    audio_bitrate: str = "192k",
+    has_nvenc: bool = True,
+) -> ExportEstimate:
+    """Estimate output .mp4 size (MB) and approximate render duration for audio-story videos."""
+    dur_sec = max(1.0, duration_ms / 1000.0)
+    audio_kbps = _parse_audio_bitrate_kbps(audio_bitrate)
+
+    # Calibrated baseline video bitrate for 1080p@30fps ambient-loop audio stories at CQ/CRF 20: ~3200 kbps.
+    pixel_scale = max(0.25, (width * height) / (1920.0 * 1080.0))
+    fps_scale = max(0.5, fps / 30.0)
+    # Every +6 CQ/CRF roughly halves bitrate; HEVC is ~30% smaller than H.264.
+    quality_scale = 2.0 ** ((20.0 - cq_or_crf) / 6.0)
+    codec_factor = 0.72 if codec == "hevc_nvenc" else 1.0
+
+    video_kbps = int(round(max(400.0, 3200.0 * pixel_scale * (fps_scale**0.5) * quality_scale * codec_factor)))
+    total_kbps = video_kbps + audio_kbps
+    size_mb = round((total_kbps * dur_sec) / 8.0 / 1024.0, 2)
+
+    # Throughput estimate (realtime multiplier): RTX 4050 NVENC runs ~8-12x realtime; CPU x264 ~1.5-2.5x.
+    using_gpu = codec in {"h264_nvenc", "hevc_nvenc"} and has_nvenc
+    realtime_speed = (9.5 if codec == "h264_nvenc" else 7.0) if using_gpu else 2.0
+    realtime_speed = max(0.4, realtime_speed / (pixel_scale * (fps_scale**0.7)))
+    render_sec = round(max(1.5, dur_sec / realtime_speed), 1)
+
+    engine_tag = codec if using_gpu else "libx264 (CPU)"
+    summary = (
+        f"Ước lượng: ~{size_mb:.1f} MB ({width}×{height}@{fps}fps) · "
+        f"Thời gian xuất {_format_eta(render_sec)} ({engine_tag})"
+    )
+    return ExportEstimate(
+        estimated_size_mb=size_mb,
+        estimated_render_sec=render_sec,
+        video_bitrate_kbps=video_kbps,
+        audio_bitrate_kbps=audio_kbps,
+        summary_text=summary,
+    )
+
+
 ProgressCallback = Callable[[RenderProgress], None]
 CancelCheck = Callable[[], bool]
 
@@ -302,3 +372,4 @@ class VideoEncoder:
             self._active_procs.clear()
         for proc in procs:
             terminate_ffmpeg_process(proc, grace_sec=1.0)
+

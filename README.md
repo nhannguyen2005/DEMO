@@ -19,6 +19,10 @@ Dự án áp dụng chuẩn **[dotplan v2](https://github.com/jamesondh/dotplan)
 
 ## Chạy nhanh & Kiểm thử
 
+**Cách 1 — Chạy 1-click trên Windows (Khuyên dùng):**
+Nhấp đúp file **[run.bat](run.bat)** trong thư mục gốc `e:\Tool` (tự nhận diện `uv`, tự đồng bộ môi trường Python 3.12 nếu chưa có, rồi mở ngay giao diện Desktop PySide6).
+
+**Cách 2 — Chạy qua PowerShell:**
 ```powershell
 # 1. Cài đặt môi trường Python 3.12 qua uv
 uv sync --python 3.12
@@ -31,7 +35,16 @@ uv run ruff check src workers tests
 uv run python -m pytest -v
 ```
 
+## Quy trình sử dụng nhanh hàng ngày (5 Tab)
+
+1. **Cài đặt & API Keys**: Nhập 1 hoặc nhiều Gemini API Key (xoay vòng khi chạm hạn mức 429) và API key các dịch vụ TTS muốn dùng (mã hóa qua Windows Credential Locker). Kiểm tra đường dẫn FFmpeg và dung lượng Cache/Preview tạm tại tab Hệ thống.
+2. **Tab 1 — Kịch bản AI**: Nhập file truyện Trung (`.txt`/`.docx`/`.epub`) hoặc dán trực tiếp → Dịch theo Glossary → Viết lại tránh bản quyền (Nhẹ/Trung bình/Sâu kèm Diff 3 cột) → Trau chuốt & tách đoạn `[pause]`.
+3. **Tab 2 — Giọng đọc & Nhịp**: Chỉnh nhịp nghỉ từng đoạn, chọn EdgeTTS (miễn phí), Cloud TTS API, hoặc chọn file giọng clone có sẵn trên máy (**Zero-Shot `.wav/.mp3`** / **RVC `.pth/.index`**) → Tổng hợp `-14 LUFS` → Sinh phụ đề `.srt`/`.ass` tiếng Việt.
+4. **Tab 3 — Edit Video**: Kéo thả video/ảnh nền, logo PNG, watermark, chữ tiêu đề, nhạc nền BGM (auto-ducking) lên Canvas `16:9` / `9:16` (8 điểm neo + Safe Zone + `Ctrl+Z/Y`) và Timeline 5 track → Bấm **Quick Preview 15s** kiểm tra WYSIWYG trước khi xuất.
+5. **Tab 4 — Xuất Video**: Kiểm tra ước lượng dung lượng `.mp4` & thời gian render → Xuất bản tăng tốc `h264_nvenc` (tự fallback `libx264`) kèm file `.srt`.
+6. **Tab 5 — Batch Queue**: Lưu dự án mẫu thành Template (không lưu API key) → Nạp cả thư mục chương hoặc tách 1 file lớn bằng Regex → Chạy hàng loạt qua đêm với SQLite WAL checkpoint (`Pause`/`Resume`/`Retry` đúng chặng lỗi, không tốn lại tiền API).
+
 ## Trạng thái hiện tại
 
-Đã hoàn thành **Pass 0 – Pass 7**: toàn bộ 5 không gian làm việc PySide6 đã hoạt động hoàn chỉnh gồm bảo mật `keyring`, Pipeline AI Gemini, Hệ thống TTS đa nguồn (`-14 LUFS`), Local Voice Clone Workers (`workers/rvc/`, `workers/tts_clone/`), Phụ đề tự động SRT/ASS (`src/subtitles/`, `workers/whisper/`), Bộ máy Video FFmpeg + NVENC (`src/video/`), Trình biên tập kéo thả Canvas 8 điểm neo + Timeline 5 track + Quick Preview 15s + Export Studio (`src/ui/widgets/`), và **Hàng đợi xử lý hàng loạt nhiều chương (Batch Queue & Template)** (`src/batch/`: SQLite WAL `data/queue.db` lưu checkpoint từng chặng không tốn lại API khi Resume/Retry, Template không chứa API key hỗ trợ xoay vòng nền & xuất song song 16:9 + 9:16, nạp thư mục natural sort / tách file lớn bằng regex, và khóa tuần tự `GpuLock`). Tiếp theo là **Pass 8 — Hoàn thiện UX, quản lý cache/ước lượng dung lượng, launcher `run.bat` 1-click & Stress Test tổng thể**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+**Hoàn tất toàn bộ lộ trình Pass 0 – Pass 8 (`100% DONE`)**: trọn vẹn 5 tab ứng dụng PySide6, bảo mật `keyring`, Pipeline AI Gemini, Hệ thống 13 TTS/Clone provider + cô lập worker Python 3.11 (`workers/rvc/`, `workers/tts_clone/`, `workers/whisper/`), Phụ đề SRT/ASS, Bộ máy Video FFmpeg NVENC + ước lượng dung lượng/ETA, Trình biên tập kéo thả WYSIWYG + Quick Preview 15s, Batch Queue SQLite WAL + Template, trình dọn cache/tệp tạm và launcher `run.bat`. Xem bảng kiểm chứng chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
 

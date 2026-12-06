@@ -29,7 +29,12 @@ from PySide6.QtWidgets import (
 from src.app.container import AppContainer
 from src.core.models import AspectRatio, VideoCodec
 from src.core.project_store import slugify_project_name
-from src.video.encoder import RenderCancelledError, RenderProgress, RenderResult
+from src.video.encoder import (
+    RenderCancelledError,
+    RenderProgress,
+    RenderResult,
+    estimate_export_metrics,
+)
 from src.video.filtergraph import RenderSpec
 
 
@@ -186,6 +191,10 @@ class ExportWorkspace(QWidget):
         form.addRow("Phụ đề:", self._burn_sub_chk)
         form.addRow("Tệp kèm:", self._copy_srt_chk)
         form.addRow("File đầu ra:", out_row)
+
+        self._estimate_label = QLabel("Ước lượng: —")
+        self._estimate_label.setProperty("pill", "info")
+        form.addRow("Ước lượng xuất:", self._estimate_label)
         return card
 
     def _build_progress_card(self) -> QWidget:
@@ -255,8 +264,27 @@ class ExportWorkspace(QWidget):
                 self._output_edit.setText("")
 
             self._refresh_readiness_pills()
+            self._refresh_estimate()
         finally:
             self._syncing_ui = False
+
+    def _refresh_estimate(self) -> None:
+        project = self._container.current_project
+        if project is None:
+            self._estimate_label.setText("Ước lượng: Chưa mở dự án")
+            return
+        dur_ms = project.timeline.duration_ms or 60_000
+        est = estimate_export_metrics(
+            duration_ms=dur_ms,
+            width=project.resolution.width,
+            height=project.resolution.height,
+            fps=project.resolution.fps,
+            codec=project.export_preset.codec,
+            cq_or_crf=project.export_preset.cq_or_crf,
+            audio_bitrate=project.export_preset.audio_bitrate,
+            has_nvenc=self._container.hardware.nvenc_supported,
+        )
+        self._estimate_label.setText(est.summary_text)
 
     def _refresh_readiness_pills(self) -> None:
         project = self._container.current_project
@@ -304,6 +332,7 @@ class ExportWorkspace(QWidget):
             self._output_edit.setText(
                 str(self._container.current_project_dir / "exports" / f"{slug}_{tag}.mp4")
             )
+        self._refresh_estimate()
         self.project_modified.emit()
 
     def _browse_output(self) -> None:
@@ -425,3 +454,4 @@ class ExportWorkspace(QWidget):
         )
         target.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.resolve())))
+

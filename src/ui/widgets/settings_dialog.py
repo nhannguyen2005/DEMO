@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.app.container import AppContainer
+from src.core.cache import cleanup_temp_previews, format_bytes
 from src.core.config import resolve_ffmpeg_paths
 from src.core.secrets import SecretKey
 from src.tts.worker_client import build_worker_setup_command
@@ -40,14 +41,6 @@ TTS_SECRET_FIELDS: tuple[tuple[SecretKey, str, bool], ...] = (
     (SecretKey.MINIMAX_API_KEY, "MiniMax API Key", True),
     (SecretKey.MINIMAX_GROUP_ID, "MiniMax Group ID", False),
 )
-
-
-def _format_bytes(num_bytes: int) -> str:
-    if num_bytes < 1024:
-        return f"{num_bytes} B"
-    if num_bytes < 1024 * 1024:
-        return f"{num_bytes / 1024:.1f} KB"
-    return f"{num_bytes / (1024 * 1024):.2f} MB"
 
 
 class SettingsDialog(QDialog):
@@ -249,14 +242,25 @@ class SettingsDialog(QDialog):
         hw_layout.addWidget(QLabel(f"GPU: {gpu_text}"))
 
         cache_row = QHBoxLayout()
-        stats = self._container.cache_manager.stats()
-        self._cache_stats_label = QLabel(
-            f"Cache AI/TTS: {stats.file_count} file ({_format_bytes(stats.total_bytes)})"
-        )
-        clear_cache_btn = QPushButton("Xóa Cache")
+        self._cache_stats_label = QLabel()
+        self._cache_stats_label.setWordWrap(True)
+        self._refresh_cache_stats_label()
+
+        clean_tmp_btn = QPushButton("Dọn Preview tạm")
+        clean_tmp_btn.setToolTip("Xóa các file preview_clip*.mp4 & *.tmp (giữ nguyên video xuất cuối)")
+        clean_tmp_btn.clicked.connect(self._on_cleanup_temp_previews)
+
+        prune_old_btn = QPushButton("Dọn > 14 ngày")
+        prune_old_btn.setToolTip("Xóa bớt file cache AI/TTS cũ hơn 14 ngày")
+        prune_old_btn.clicked.connect(self._on_prune_old_cache)
+
+        clear_cache_btn = QPushButton("Xóa hết Cache")
         clear_cache_btn.setProperty("danger", True)
         clear_cache_btn.clicked.connect(self._on_clear_cache)
+
         cache_row.addWidget(self._cache_stats_label, 1)
+        cache_row.addWidget(clean_tmp_btn)
+        cache_row.addWidget(prune_old_btn)
         cache_row.addWidget(clear_cache_btn)
         hw_layout.addLayout(cache_row)
 
@@ -364,13 +368,31 @@ class SettingsDialog(QDialog):
             if lbl is not None:
                 lbl.setText(f"{friendly}: {status.details}")
 
+    def _refresh_cache_stats_label(self, note: str = "") -> None:
+        total = self._container.cache_manager.stats()
+        ai_st = self._container.cache_manager.stats("ai")
+        tts_st = self._container.cache_manager.stats("tts")
+        base = (
+            f"Cache tổng: {total.file_count} file ({format_bytes(total.total_bytes)}) "
+            f"[AI: {format_bytes(ai_st.total_bytes)} · TTS: {format_bytes(tts_st.total_bytes)}]"
+        )
+        self._cache_stats_label.setText(f"{base} — {note}" if note else base)
+
+    def _on_cleanup_temp_previews(self) -> None:
+        removed, freed = cleanup_temp_previews(self._container.projects_root_path())
+        self._refresh_cache_stats_label(
+            f"Đã dọn {removed} tệp tạm ({format_bytes(freed)})"
+        )
+
+    def _on_prune_old_cache(self) -> None:
+        removed, freed = self._container.cache_manager.prune_older_than(14.0)
+        self._refresh_cache_stats_label(
+            f"Đã dọn {removed} file cũ ({format_bytes(freed)})"
+        )
+
     def _on_clear_cache(self) -> None:
         removed = self._container.cache_manager.clear()
-        stats = self._container.cache_manager.stats()
-        self._cache_stats_label.setText(
-            f"Cache AI/TTS: {stats.file_count} file ({_format_bytes(stats.total_bytes)}) — "
-            f"Đã xóa {removed} file"
-        )
+        self._refresh_cache_stats_label(f"Đã xóa {removed} file")
 
     def _on_save(self) -> None:
         gemini_lines = [

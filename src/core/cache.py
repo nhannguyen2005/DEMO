@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -114,4 +115,85 @@ class CacheManager:
                 path.unlink(missing_ok=True)
                 removed += 1
         return removed
+
+    def prune_older_than(
+        self,
+        max_age_days: float,
+        namespace: str | None = None,
+        *,
+        now_ts: float | None = None,
+    ) -> tuple[int, int]:
+        """Delete cache files older than ``max_age_days``; return (removed_files, freed_bytes)."""
+        base = self._root / namespace if namespace else self._root
+        if not base.exists():
+            return 0, 0
+        cutoff = (now_ts if now_ts is not None else time.time()) - max(0.0, max_age_days) * 86400.0
+        removed = 0
+        freed = 0
+        for path in list(base.rglob("*")):
+            if path.is_file():
+                st = path.stat()
+                if st.st_mtime < cutoff:
+                    freed += st.st_size
+                    path.unlink(missing_ok=True)
+                    removed += 1
+        return removed, freed
+
+    def prune_to_max_bytes(
+        self,
+        max_bytes: int,
+        namespace: str | None = None,
+    ) -> tuple[int, int]:
+        """Evict oldest cache files first until total size <= max_bytes."""
+        base = self._root / namespace if namespace else self._root
+        if not base.exists() or max_bytes < 0:
+            return 0, 0
+        entries: list[tuple[float, int, Path]] = []
+        total = 0
+        for path in base.rglob("*"):
+            if path.is_file():
+                st = path.stat()
+                entries.append((st.st_mtime, st.st_size, path))
+                total += st.st_size
+        if total <= max_bytes:
+            return 0, 0
+        entries.sort(key=lambda item: item[0])  # oldest first
+        removed = 0
+        freed = 0
+        for _, size, path in entries:
+            if total <= max_bytes:
+                break
+            path.unlink(missing_ok=True)
+            total -= size
+            freed += size
+            removed += 1
+        return removed, freed
+
+
+def cleanup_temp_previews(projects_root: Path) -> tuple[int, int]:
+    """Remove temporary Quick Preview clips and leftover .tmp files across all projects."""
+    if not projects_root.is_dir():
+        return 0, 0
+    removed = 0
+    freed = 0
+    patterns = ("**/exports/preview_clip*.mp4", "**/work/preview_*.ass", "**/*.tmp")
+    seen: set[Path] = set()
+    for pat in patterns:
+        for candidate in projects_root.glob(pat):
+            if candidate.is_file() and candidate not in seen:
+                seen.add(candidate)
+                freed += candidate.stat().st_size
+                candidate.unlink(missing_ok=True)
+                removed += 1
+    return removed, freed
+
+
+def format_bytes(num_bytes: int) -> str:
+    """Format byte counts into readable B / KB / MB / GB strings."""
+    size = float(max(0, num_bytes))
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.1f} {unit}" if unit != "B" else f"{int(size)} B"
+        size /= 1024.0
+    return f"{num_bytes} B"
 
