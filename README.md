@@ -33,5 +33,5 @@ uv run python -m pytest -v
 
 ## Trạng thái hiện tại
 
-Đã hoàn thành **Pass 0** (khung dự án `uv`, lõi schema `project.json`, bảo mật `keyring`, khung PySide6 & Settings), **Pass 1** (Pipeline AI Gemini: nhập `.txt`/`.docx`/`.epub`, Glossary, dịch ngữ cảnh trượt, viết lại tránh bản quyền 3 cấp độ + Diff 3 cột, trau chuốt & tách `[pause]`), và **Pass 2** (Core TTS Engine + EdgeTTS + toàn bộ Cloud TTS API adapters + Audio Stitcher `-14 LUFS` + Cache SHA-256 + Tab 2 `VoiceWorkspace`). Tiếp theo là **Pass 3 — Local Voice Clone Workers (Zero-Shot `.wav/.mp3` & RVC `.pth/.index`)**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
+Đã hoàn thành **Pass 0 – Pass 3**: khung PySide6 & bảo mật `keyring`, Pipeline AI Gemini (dịch/viết lại/trau chuốt/nhịp), Hệ thống TTS đa nguồn (EdgeTTS + toàn bộ Cloud TTS APIs + Audio Stitcher `-14 LUFS`), và **Local Voice Clone Workers** (`workers/rvc/` cho `.pth`/`.index` + EdgeTTS, `workers/tts_clone/` cho Zero-Shot `.wav`/`.mp3`, tách venv Python 3.11 + `GpuLock` bảo vệ 6 GB VRAM RTX 4050). Tiếp theo là **Pass 4 — Phụ đề tự động (SRT/ASS) đồng bộ giọng đọc**. Xem bảng tiến độ chi tiết tại [docs/audio-story-studio/README.md](docs/audio-story-studio/README.md#1-status-trạng-thái-triển-khai).
 

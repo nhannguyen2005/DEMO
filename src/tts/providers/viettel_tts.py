@@ -96,3 +96,4 @@ class ViettelAiTTSProvider:
 
         fmt = "mp3" if "mpeg" in content_type or "mp3" in content_type else "wav"
         return SynthesisResult(audio_bytes=resp.content, audio_format=fmt)  # type: ignore[arg-type]
+

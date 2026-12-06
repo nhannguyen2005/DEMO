@@ -343,3 +343,4 @@ def stitch_segments(
         segment_timings=segment_timings,
         word_timings=all_words,
     )
+

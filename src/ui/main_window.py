@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -71,6 +73,8 @@ WORKSPACE_SPECS: tuple[tuple[str, str, str, str], ...] = (
 class MainWindow(QMainWindow):
     """Primary PySide6 application window with 5-workspace navigation rail."""
 
+    _gpu_owner_changed = Signal(object)
+
     def __init__(self, container: AppContainer, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._container = container
@@ -119,6 +123,8 @@ class MainWindow(QMainWindow):
         outer.addWidget(right_panel, 1)
 
         self._build_status_bar()
+        self._gpu_owner_changed.connect(self._on_gpu_owner_changed)
+        self._container.gpu_lock.add_listener(self._emit_gpu_owner_changed)
         self.switch_workspace(0)
         self.refresh_project_header()
         self.refresh_status_bar()
@@ -324,11 +330,15 @@ class MainWindow(QMainWindow):
         if hw.gpu_name:
             vram_gb = f"{hw.gpu_vram_mib / 1024:.1f} GB" if hw.gpu_vram_mib else "N/A"
             nvenc = "NVENC" if hw.nvenc_supported else "CPU"
-            self._gpu_status_pill.setText(f"GPU: {hw.gpu_name} ({vram_gb}) · {nvenc} · Rảnh")
-            self._gpu_status_pill.setProperty("pill", "ok")
+            owner = self._container.gpu_lock.active_owner
+            state = f"Đang chạy {owner}" if owner else "Rảnh"
+            self._gpu_status_pill.setText(f"GPU: {hw.gpu_name} ({vram_gb}) · {nvenc} · {state}")
+            self._gpu_status_pill.setProperty("pill", "warn" if owner else "ok")
         else:
-            self._gpu_status_pill.setText("GPU: Chế độ CPU (libx264)")
-            self._gpu_status_pill.setProperty("pill", "info")
+            owner = self._container.gpu_lock.active_owner
+            state = f"Đang chạy {owner}" if owner else "Chế độ CPU (libx264)"
+            self._gpu_status_pill.setText(f"GPU: {state}")
+            self._gpu_status_pill.setProperty("pill", "warn" if owner else "info")
 
         for widget in (self._gemini_status_pill, self._ffmpeg_status_pill, self._gpu_status_pill):
             widget.style().unpolish(widget)
@@ -387,6 +397,17 @@ class MainWindow(QMainWindow):
             return
         self.refresh_project_header()
         self.statusBar().showMessage(f"Đã lưu: {saved_path}", 3000)
+
+    def _emit_gpu_owner_changed(self, owner: str | None) -> None:
+        self._gpu_owner_changed.emit(owner)
+
+    def _on_gpu_owner_changed(self, _owner: object) -> None:
+        self.refresh_status_bar()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self._container.gpu_lock.remove_listener(self._emit_gpu_owner_changed)
+        self._container.shutdown()
+        super().closeEvent(event)
 
     def open_settings_dialog(self) -> int:
         dialog = SettingsDialog(self._container, parent=self)

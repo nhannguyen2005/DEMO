@@ -227,3 +227,4 @@ class GoogleCloudTTSProvider:
             audio_format="wav",
             sample_rate=24000,
         )
+

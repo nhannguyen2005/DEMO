@@ -76,3 +76,38 @@ def test_voice_workspace_synthesizes_chapter_and_reuses_cache(
     qtbot.waitUntil(lambda: not ws._running, timeout=5000)
     assert fake_provider.call_count == 2
     assert "Cache hits: 2" in ws._status_label.text()
+
+
+def test_voice_workspace_switches_rvc_and_zeroshot_controls(
+    qtbot: QtBot, tmp_path: Path
+) -> None:
+    secrets = SecretStore(backend=InMemorySecretBackend())
+    container = AppContainer.create_default(
+        base_dir=tmp_path, secret_store=secrets, probe_hardware=False
+    )
+    project, _ = container.create_project("Clone UI Controls Test")
+    ws = VoiceWorkspace(container)
+    qtbot.addWidget(ws)
+
+    # Switch to RVC -> reveals .pth/.index + RVC tuning controls and persists config.
+    rvc_idx = ws._provider_combo.findData("local_rvc")
+    ws._provider_combo.setCurrentIndex(rvc_idx)
+    ws._local_primary_edit.setText(r"D:\Voices\narrator.pth")
+    ws._local_secondary_edit.setText(r"D:\Voices\narrator.index")
+    ws._rvc_pitch_spin.setValue(-3)
+    ws._rvc_index_rate_spin.setValue(0.65)
+
+    assert project.tts_config.provider == "local_rvc"
+    assert project.tts_config.clone_mode == "rvc"
+    assert project.tts_config.rvc_model_path == r"D:\Voices\narrator.pth"
+    assert project.tts_config.rvc_pitch_shift == -3
+    assert project.tts_config.rvc_index_rate == 0.65
+
+    # Switch to Zero-Shot -> reveals reference audio picker and saves backend.
+    zs_idx = ws._provider_combo.findData("local_zeroshot")
+    ws._provider_combo.setCurrentIndex(zs_idx)
+    ws._local_primary_edit.setText(r"D:\Voices\ref_10s.wav")
+    assert project.tts_config.provider == "local_zeroshot"
+    assert project.tts_config.clone_mode == "zeroshot"
+    assert project.tts_config.reference_audio_path == r"D:\Voices\ref_10s.wav"
+

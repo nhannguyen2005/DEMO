@@ -101,3 +101,4 @@ class OpenAITTSProvider:
             raise TTSError(f"OpenAI TTS lỗi HTTP {resp.status_code}: {resp.text[:240]}")
 
         return SynthesisResult(audio_bytes=resp.content, audio_format="wav", sample_rate=24000)
+

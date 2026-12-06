@@ -1,0 +1,17 @@
+[project]
+name = "audio-story-studio-rvc-worker"
+version = "0.1.0"
+description = "Isolated Python 3.11 CUDA worker for RVC (.pth/.index) voice conversion"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "numpy>=1.26.0,<2.0.0",
+    "soundfile>=0.12.1",
+]
+
+[project.optional-dependencies]
+rvc = [
+    "rvc-python>=0.1.5",
+]
+
+[tool.uv]
+package = false

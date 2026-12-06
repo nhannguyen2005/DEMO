@@ -127,3 +127,4 @@ class EdgeTTSProvider:
             sample_rate=24000,
             word_timings=timings,
         )
+

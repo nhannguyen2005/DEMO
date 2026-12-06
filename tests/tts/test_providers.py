@@ -222,3 +222,4 @@ def test_openai_vbee_fpt_viettel_fish_minimax_and_local_import(tmp_path: Path) -
         assert inst.id == desc.id
     with pytest.raises(TTSError):
         registry.create("local_rvc").synthesize_segment(SynthesisRequest(text="x", voice_id="v"))
+

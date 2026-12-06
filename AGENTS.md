@@ -30,21 +30,20 @@ Desktop PySide6 tool for MMO Chinese-to-Vietnamese audio story production: Gemin
 - `docs/audio-story-studio/`: Master architecture, schemas, UI/pipeline specs, and phased pass plan (`README.md`).
 - `.agents/skills/dotplan/`: Installed `jamesondh/dotplan` v2 skill and templates.
 - `src/app/`: PySide6 application bootstrap (`main.py`), DI container (`container.py`), Dark Studio Qt theme (`theme.qss`).
-- `src/core/`: Canonical Pydantic v2 models (`models.py`), config & hardware probe (`config.py`), OS keyring secrets & redaction (`secrets.py`), atomic `project.json` store (`project_store.py`), SHA-256 cache (`cache.py`), redacted logging (`logging_setup.py`).
+- `src/core/`: Canonical Pydantic v2 models (`models.py`), config & hardware probe (`config.py`), global `GpuLock` (`gpu_lock.py`), OS keyring secrets & redaction (`secrets.py`), atomic `project.json` store (`project_store.py`), SHA-256 cache (`cache.py`), redacted logging (`logging_setup.py`).
 - `src/ai/`: Story importer `.txt`/`.docx`/`.epub` + CN ad cleaner (`importer.py`), `GeminiKeyPool` 429 rotation (`key_pool.py`), `GeminiClient` (`gemini_client.py`), sliding-window chunker (`chunker.py`), `GlossaryStore` (`glossary.py`), CN->VI/rewrite/polish prompts (`prompts.py`), `[pause:...]` pacing parser (`pacing.py`), cached `ScriptPipeline` + HTML diff (`pipeline.py`).
-- `src/tts/`: Unified `TTSProvider` protocol (`base.py`), `TTSRegistry` (`registry.py`), SHA-256 cached `TTSEngine` (`engine.py`), 48kHz audio stitcher & `-14 LUFS` normalizer (`stitcher.py`), and adapters (`providers/`: EdgeTTS, Gemini/Google, ElevenLabs, OpenAI, Vbee, FPT.AI async poll, Viettel AI, Fish Audio, MiniMax, local audio import; local clone workers planned in Pass 3).
+- `src/tts/`: Unified `TTSProvider` protocol (`base.py`), `TTSRegistry` (`registry.py`), SHA-256 cached `TTSEngine` (`engine.py`), 48kHz audio stitcher & `-14 LUFS` normalizer (`stitcher.py`), JSON-stdio `WorkerManager` (`worker_client.py`), and all 13 adapters (`providers/`: EdgeTTS, Gemini/Google, ElevenLabs, OpenAI, Vbee, FPT.AI async poll, Viettel AI, Fish Audio, MiniMax, local Zero-Shot `.wav/.mp3`, local RVC `.pth/.index` + EdgeTTS, local audio import).
 - `src/subtitles/`: *(planned — Pass 4)* Word/segment timestamp collector, optional `faster-whisper` aligner, SRT/ASS generator with Vietnamese styling.
 - `src/video/`: *(planned — Pass 5–6)* Normalized coordinate math, deterministic FFmpeg `filter_complex` builder, NVENC/x264 encoder runner, quick-preview renderer, media prober (`ffprobe`).
 - `src/ui/`: PySide6 `MainWindow` 5-workspace shell (`main_window.py`), Tab 1 `ScriptWorkspace` (`widgets/script_workspace.py`), Tab 2 `VoiceWorkspace` (`widgets/voice_workspace.py`), encrypted Settings & API Keys dialog (`widgets/settings_dialog.py`), plus planned workspaces (Passes 3–7).
 - `src/batch/`: *(planned — Pass 7)* Persistent SQLite chapter queue, stage-level checkpoint/resume scheduler, GPU mutex (`max_gpu_workers=1`).
-- `workers/tts_clone/`: *(planned — Pass 3)* Isolated `uv` Python 3.11 venv & JSON-stdio worker for Zero-Shot voice cloning (`.wav`/`.mp3` reference).
-- `workers/rvc/`: *(planned — Pass 3)* Isolated `uv` Python 3.10/3.11 venv & JSON-stdio worker for RVC (`.pth` + `.index`) conversion over EdgeTTS.
-- `tests/`: Unit tests (`tests/core/`, `tests/ai/`, `tests/tts/`), headless `pytest-qt` UI tests (`tests/ui/`, `QT_QPA_PLATFORM=offscreen` via `tests/conftest.py`), and upcoming worker/subtitle/video/batch suites.
+- `workers/`: Shared stdlib NDJSON protocol (`protocol.py`), isolated `uv` Python 3.11 Zero-Shot voice clone worker (`tts_clone/`), and isolated `uv` Python 3.10/3.11 RVC worker (`rvc/`).
+- `tests/`: Unit tests (`tests/core/`, `tests/ai/`, `tests/tts/`, `tests/workers/`), headless `pytest-qt` UI tests (`tests/ui/`, `QT_QPA_PLATFORM=offscreen` via `tests/conftest.py`), and upcoming subtitle/video/batch suites.
 
 ## Rules
 
 ### Hardware & Environment (RTX 4050 6 GB VRAM / Windows)
-- **Strict 6 GB VRAM serialization (`max_gpu_workers = 1`).** Target machine has an RTX 4050 Laptop GPU (6141 MiB VRAM); loading Zero-Shot TTS, RVC, `faster-whisper`, or NVENC concurrently causes CUDA OOM. Always run heavy local ML models inside isolated worker subprocesses and release VRAM (`empty_cache()` / worker exit) before the next GPU stage. Check: `uv run pytest tests/batch/test_gpu_lock.py` (once Pass 7 exists).
+- **Strict 6 GB VRAM serialization (`max_gpu_workers = 1`).** Target machine has an RTX 4050 Laptop GPU (6141 MiB VRAM); loading Zero-Shot TTS, RVC, `faster-whisper`, or NVENC concurrently causes CUDA OOM. Always acquire `GpuLock` (`src/core/gpu_lock.py`), run heavy local ML models inside isolated worker subprocesses (`WorkerManager` automatically shuts down any other running ML worker on switch), and release VRAM (`unload` / worker exit) before the next GPU stage. Check: `uv run python -m pytest tests/tts/test_local_clone.py tests/workers/test_protocol_and_client.py`.
 - **Isolate local AI ML dependencies from the PySide6 GUI venv.** System Python is 3.13 while RVC/Zero-Shot packages pin older Python (3.10/3.11) and `torch`/`numpy` versions that break PySide6. Never add `torch`, `fairseq`, or RVC libraries to root `pyproject.toml`; invoke them through `workers/<name>/` via JSON-over-stdio. Check: `uv run python -m pytest tests/core/test_dependencies.py`.
 - **Do not hardcode FFmpeg paths.** FFmpeg currently lives at `D:\dowload\ffmpeg\bin\ffmpeg.exe` on this machine, not necessarily on default `PATH`. Resolve FFmpeg via user config -> `PATH` -> auto-probe (`src/core/config.py`), and verify `ffmpeg` + `ffprobe` on startup. Check: `uv run python -m pytest tests/core/test_config.py`.
 - **Invoke pytest via `uv run python -m pytest` on Windows.** Direct `uv run pytest` can fail under Windows sandboxes with `uv trampoline failed to canonicalize script path`, whereas `uv run python -m pytest` runs reliably everywhere and honors `tests/conftest.py` (`QT_QPA_PLATFORM=offscreen`). Check: `uv run python -m pytest`.
@@ -66,7 +65,7 @@ Desktop PySide6 tool for MMO Chinese-to-Vietnamese audio story production: Gemin
 | When you touch | Run |
 |---|---|
 | docs / planning only | manual: verify links, status table in `docs/audio-story-studio/README.md`, and `AGENTS.md` map match |
-| anything | `uv run ruff check src tests` and `uv run python -m pytest` (uses mocked AI/TTS providers and in-memory secrets; never spends paid API credits) |
+| anything | `uv run ruff check src workers tests` and `uv run python -m pytest` (uses mocked AI/TTS providers, stub workers, and in-memory secrets; never spends paid API credits) |
 | `src/core/` | `uv run python -m pytest tests/core/` |
 | `src/ai/` | `uv run python -m pytest tests/ai/` (mocked `google-genai` responses; live API smoke test is opt-in via `-m live_api`) |
 | `src/tts/` | `uv run python -m pytest tests/tts/` (mocked HTTP providers; EdgeTTS/worker integration tests via `-m integration`) |

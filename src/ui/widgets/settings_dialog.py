@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from src.app.container import AppContainer
 from src.core.config import resolve_ffmpeg_paths
 from src.core.secrets import SecretKey
+from src.tts.worker_client import build_worker_setup_command
 
 TTS_SECRET_FIELDS: tuple[tuple[SecretKey, str, bool], ...] = (
     (SecretKey.ELEVENLABS_API_KEY, "ElevenLabs API Key", True),
@@ -260,6 +261,46 @@ class SettingsDialog(QDialog):
         hw_layout.addLayout(cache_row)
 
         layout.addWidget(hw_card)
+
+        # Isolated Local Voice Clone Workers status card
+        workers_card = QFrame()
+        workers_card.setObjectName("infoCard")
+        w_layout = QVBoxLayout(workers_card)
+        w_layout.setContentsMargins(12, 12, 12, 12)
+        w_layout.setSpacing(6)
+
+        w_title = QLabel("Local Voice Clone Workers (Môi trường uv Python 3.11 cô lập)")
+        w_title.setObjectName("sectionTitle")
+        w_layout.addWidget(w_title)
+
+        self._worker_status_labels: dict[str, QLabel] = {}
+        for worker_name, friendly in (
+            ("rvc", "RVC Worker (.pth + .index)"),
+            ("tts_clone", "Zero-Shot Worker (.wav / .mp3)"),
+        ):
+            row = QHBoxLayout()
+            status = self._container.worker_manager.inspect_status(worker_name, run_ping=False)
+            lbl = QLabel(f"{friendly}: {status.details}")
+            lbl.setWordWrap(True)
+            self._worker_status_labels[worker_name] = lbl
+            ping_btn = QPushButton("Ping")
+            ping_btn.clicked.connect(
+                lambda _c=False, wn=worker_name, fn=friendly: self._ping_worker(wn, fn)
+            )
+            guide_btn = QPushButton("Lệnh cài")
+            guide_btn.clicked.connect(
+                lambda _c=False, wn=worker_name: self._show_worker_install_guide(wn)
+            )
+            row.addWidget(lbl, 1)
+            row.addWidget(ping_btn)
+            row.addWidget(guide_btn)
+            w_layout.addLayout(row)
+
+        unload_btn = QPushButton("Dừng tất cả Worker & Giải phóng VRAM")
+        unload_btn.clicked.connect(self._unload_all_workers)
+        w_layout.addWidget(unload_btn)
+
+        layout.addWidget(workers_card)
         layout.addStretch()
         return widget
 
@@ -292,6 +333,34 @@ class SettingsDialog(QDialog):
                 "Không tìm thấy ffmpeg.exe trong PATH hoặc thư mục mặc định. "
                 "Vui lòng bấm 'Chọn...' để trỏ trực tiếp tới ffmpeg.exe.",
             )
+
+    def _ping_worker(self, worker_name: str, friendly: str) -> None:
+        status = self._container.worker_manager.inspect_status(worker_name, run_ping=True)
+        lbl = self._worker_status_labels.get(worker_name)
+        if lbl is not None:
+            lbl.setText(f"{friendly}: {status.details}")
+
+    def _show_worker_install_guide(self, worker_name: str) -> None:
+        setup_cmd = " ".join(build_worker_setup_command(self._container.base_dir, worker_name))
+        readme = self._container.base_dir / "workers" / worker_name / "README.md"
+        QMessageBox.information(
+            self,
+            f"Cài đặt worker {worker_name}",
+            f"Để cài môi trường Python 3.11 cô lập (không ảnh hưởng PySide6), mở PowerShell tại "
+            f"{self._container.base_dir} và chạy:\n\n{setup_cmd}\n\n"
+            f"Chi tiết cài PyTorch CUDA cho RTX 4050 xem tại:\n{readme}",
+        )
+
+    def _unload_all_workers(self) -> None:
+        self._container.worker_manager.shutdown_all()
+        for worker_name, friendly in (
+            ("rvc", "RVC Worker (.pth + .index)"),
+            ("tts_clone", "Zero-Shot Worker (.wav / .mp3)"),
+        ):
+            status = self._container.worker_manager.inspect_status(worker_name, run_ping=False)
+            lbl = self._worker_status_labels.get(worker_name)
+            if lbl is not None:
+                lbl.setText(f"{friendly}: {status.details}")
 
     def _on_clear_cache(self) -> None:
         removed = self._container.cache_manager.clear()

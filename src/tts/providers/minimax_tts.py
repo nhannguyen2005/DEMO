@@ -119,3 +119,4 @@ class MiniMaxTTSProvider:
             raise TTSError(f"MiniMax trả về chuỗi hex audio không hợp lệ: {exc}") from exc
 
         return SynthesisResult(audio_bytes=audio_bytes, audio_format="mp3", sample_rate=32000)
+

@@ -90,3 +90,4 @@ def test_tts_engine_caches_by_sha256_and_only_resynthesizes_edited_segment(tmp_p
     assert timings_data["segments"][0]["start_ms"] == 100
     assert timings_data["segments"][1]["start_ms"] > timings_data["segments"][0]["end_ms"]
     assert len(timings_data["words"]) >= 12
+

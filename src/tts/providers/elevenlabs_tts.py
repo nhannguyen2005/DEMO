@@ -187,3 +187,4 @@ class ElevenLabsTTSProvider:
             sample_rate=44100,
             word_timings=timings,
         )
+

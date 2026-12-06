@@ -8,9 +8,11 @@ from pathlib import Path
 
 from src.core.cache import CacheManager
 from src.core.config import AppConfig, ConfigStore, HardwareInfo, detect_hardware
+from src.core.gpu_lock import GpuLock
 from src.core.models import AspectRatio, Project
 from src.core.project_store import ProjectStore
 from src.core.secrets import SecretStore
+from src.tts.worker_client import WorkerManager
 
 
 @dataclass
@@ -24,6 +26,8 @@ class AppContainer:
     project_store: ProjectStore
     cache_manager: CacheManager
     hardware: HardwareInfo
+    gpu_lock: GpuLock
+    worker_manager: WorkerManager
     current_project: Project | None = field(default=None)
     current_project_dir: Path | None = field(default=None)
 
@@ -42,6 +46,8 @@ class AppContainer:
         cache_dir = _resolve_path(root, config.cache_root)
         cache_manager = CacheManager(cache_dir)
         hardware = detect_hardware(config) if probe_hardware else HardwareInfo()
+        gpu_lock = GpuLock()
+        worker_manager = WorkerManager(root)
 
         container = cls(
             base_dir=root,
@@ -51,6 +57,8 @@ class AppContainer:
             project_store=project_store,
             cache_manager=cache_manager,
             hardware=hardware,
+            gpu_lock=gpu_lock,
+            worker_manager=worker_manager,
         )
 
         # Auto-open last project if it still exists on disk.
@@ -107,6 +115,10 @@ class AppContainer:
             self.current_project_dir,
             forbidden_secrets=self.secret_store.active_secret_values(),
         )
+
+    def shutdown(self) -> None:
+        """Cleanly terminate all managed ML workers and release VRAM on app exit."""
+        self.worker_manager.shutdown_all()
 
 
 def _resolve_path(base_dir: Path, raw_path: str) -> Path:

@@ -90,3 +90,4 @@ class FishAudioTTSProvider:
             raise TTSError(f"Fish Audio lỗi HTTP {resp.status_code}: {resp.text[:240]}")
 
         return SynthesisResult(audio_bytes=resp.content, audio_format="wav", sample_rate=44100)
+

@@ -92,7 +92,13 @@ class VoiceWorkspace(QWidget):
     ) -> None:
         super().__init__(parent)
         self._container = container
-        self._registry = TTSRegistry(container.secret_store)
+        self._registry = TTSRegistry(
+            container.secret_store,
+            worker_manager=container.worker_manager,
+            gpu_lock=container.gpu_lock,
+            cache_dir=container.cache_root_path(),
+            ffmpeg_path=container.hardware.ffmpeg_path,
+        )
         self._provider_factory = provider_factory
         self._syncing_ui = False
         self._running = False
@@ -183,10 +189,13 @@ class VoiceWorkspace(QWidget):
         row2.addStretch()
         outer.addLayout(row2)
 
-        # Row 3: Contextual local file pickers (Local Import / Zero-Shot / RVC)
+        # Row 3: Contextual local file pickers & RVC / Zero-Shot tuning controls
         self._local_files_bar = QWidget()
-        local_l = QHBoxLayout(self._local_files_bar)
-        local_l.setContentsMargins(0, 2, 0, 0)
+        local_outer = QVBoxLayout(self._local_files_bar)
+        local_outer.setContentsMargins(0, 2, 0, 0)
+        local_outer.setSpacing(6)
+
+        local_l = QHBoxLayout()
         local_l.setSpacing(8)
 
         self._local_primary_label = QLabel("File giọng:")
@@ -207,6 +216,42 @@ class VoiceWorkspace(QWidget):
         local_l.addWidget(self._local_secondary_label)
         local_l.addWidget(self._local_secondary_edit, 1)
         local_l.addWidget(self._local_secondary_browse)
+        local_outer.addLayout(local_l)
+
+        # RVC tuning sub-row (Pitch Shift, Index Rate, Protect, Unload VRAM)
+        self._rvc_tuning_bar = QWidget()
+        rvc_l = QHBoxLayout(self._rvc_tuning_bar)
+        rvc_l.setContentsMargins(0, 0, 0, 0)
+        rvc_l.setSpacing(10)
+
+        rvc_l.addWidget(QLabel("RVC Pitch (bán cung):"))
+        self._rvc_pitch_spin = QSpinBox()
+        self._rvc_pitch_spin.setRange(-12, 12)
+        self._rvc_pitch_spin.valueChanged.connect(self._on_tts_config_changed)
+        rvc_l.addWidget(self._rvc_pitch_spin)
+
+        rvc_l.addWidget(QLabel("Index Rate:"))
+        self._rvc_index_rate_spin = QDoubleSpinBox()
+        self._rvc_index_rate_spin.setRange(0.0, 1.0)
+        self._rvc_index_rate_spin.setSingleStep(0.05)
+        self._rvc_index_rate_spin.setValue(0.5)
+        self._rvc_index_rate_spin.valueChanged.connect(self._on_tts_config_changed)
+        rvc_l.addWidget(self._rvc_index_rate_spin)
+
+        rvc_l.addWidget(QLabel("Protect:"))
+        self._rvc_protect_spin = QDoubleSpinBox()
+        self._rvc_protect_spin.setRange(0.0, 0.5)
+        self._rvc_protect_spin.setSingleStep(0.05)
+        self._rvc_protect_spin.setValue(0.33)
+        self._rvc_protect_spin.valueChanged.connect(self._on_tts_config_changed)
+        rvc_l.addWidget(self._rvc_protect_spin)
+
+        unload_vram_btn = QPushButton("Giải phóng VRAM")
+        unload_vram_btn.clicked.connect(self.unload_local_workers)
+        rvc_l.addStretch()
+        rvc_l.addWidget(unload_vram_btn)
+        self._rvc_tuning_bar.setVisible(False)
+        local_outer.addWidget(self._rvc_tuning_bar)
 
         self._local_files_bar.setVisible(False)
         outer.addWidget(self._local_files_bar)
@@ -342,11 +387,16 @@ class VoiceWorkspace(QWidget):
                 self._lufs_spin.setValue(cfg.target_lufs)
                 self._populate_voices_for_provider(cfg.provider)
                 target_voice = (
-                    cfg.base_voice_id
+                    cfg.zeroshot_backend
+                    if cfg.provider == "local_zeroshot"
+                    else cfg.base_voice_id
                     if cfg.provider in {"edge_tts", "local_rvc"}
                     else (cfg.api_voice_id or cfg.base_voice_id)
                 )
                 self._select_voice_in_combo(target_voice)
+                self._rvc_pitch_spin.setValue(cfg.rvc_pitch_shift)
+                self._rvc_index_rate_spin.setValue(cfg.rvc_index_rate)
+                self._rvc_protect_spin.setValue(cfg.rvc_protect)
                 self._update_local_file_bar(cfg.provider)
 
                 if project_dir is not None:
@@ -389,6 +439,7 @@ class VoiceWorkspace(QWidget):
         project = self._container.current_project
         if provider_id == "local_import":
             self._local_files_bar.setVisible(True)
+            self._rvc_tuning_bar.setVisible(False)
             self._local_primary_label.setText("File Audio có sẵn:")
             self._local_primary_edit.setPlaceholderText("Chọn file .wav / .mp3 / .flac trên máy...")
             self._local_primary_edit.setText(
@@ -399,6 +450,7 @@ class VoiceWorkspace(QWidget):
             self._local_secondary_browse.setVisible(False)
         elif provider_id == "local_zeroshot":
             self._local_files_bar.setVisible(True)
+            self._rvc_tuning_bar.setVisible(False)
             self._local_primary_label.setText("File giọng mẫu (5–30s):")
             self._local_primary_edit.setPlaceholderText("Chọn file .wav / .mp3 giọng mẫu trên máy...")
             self._local_primary_edit.setText(
@@ -409,6 +461,7 @@ class VoiceWorkspace(QWidget):
             self._local_secondary_browse.setVisible(False)
         elif provider_id == "local_rvc":
             self._local_files_bar.setVisible(True)
+            self._rvc_tuning_bar.setVisible(True)
             self._local_primary_label.setText("Model RVC (.pth):")
             self._local_primary_edit.setPlaceholderText("Chọn file model .pth trên máy...")
             self._local_primary_edit.setText(project.tts_config.rvc_model_path if project else "")
@@ -419,6 +472,7 @@ class VoiceWorkspace(QWidget):
             self._local_secondary_edit.setText(project.tts_config.rvc_index_path if project else "")
         else:
             self._local_files_bar.setVisible(False)
+            self._rvc_tuning_bar.setVisible(False)
 
     def _on_provider_changed(self) -> None:
         if self._syncing_ui:
@@ -453,10 +507,15 @@ class VoiceWorkspace(QWidget):
             cfg.clone_mode = "none"
         elif pid == "local_zeroshot":
             cfg.reference_audio_path = self._local_primary_edit.text().strip()
+            if voice in {"f5_tts_vn", "vieneu_tts", "xtts_v2"}:
+                cfg.zeroshot_backend = voice  # type: ignore[assignment]
             cfg.clone_mode = "zeroshot"
         elif pid == "local_rvc":
             cfg.rvc_model_path = self._local_primary_edit.text().strip()
             cfg.rvc_index_path = self._local_secondary_edit.text().strip()
+            cfg.rvc_pitch_shift = self._rvc_pitch_spin.value()
+            cfg.rvc_index_rate = round(self._rvc_index_rate_spin.value(), 2)
+            cfg.rvc_protect = round(self._rvc_protect_spin.value(), 2)
             cfg.clone_mode = "rvc"
         else:
             cfg.clone_mode = "none"
@@ -491,6 +550,10 @@ class VoiceWorkspace(QWidget):
         pid = self._current_provider_id()
         self._populate_voices_for_provider(pid)
         self.status_message.emit(f"Đã tải danh sách giọng cho {pid}.")
+
+    def unload_local_workers(self) -> None:
+        self._container.worker_manager.shutdown_all()
+        self.status_message.emit("Đã dừng worker clone cục bộ và giải phóng VRAM GPU.")
 
     def check_current_provider_credentials(self) -> None:
         provider = self._create_provider()
@@ -763,3 +826,4 @@ class VoiceWorkspace(QWidget):
 
     def stop_playback(self) -> None:
         self._player.stop()
+

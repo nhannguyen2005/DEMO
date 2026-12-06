@@ -76,3 +76,4 @@ def test_pcm16_wrapper_and_optional_ffmpeg_loudnorm(tmp_path: Path) -> None:
     )
     assert abs(dur - 200) <= 20
     assert sf.info(str(out_wav)).samplerate == 48000
+

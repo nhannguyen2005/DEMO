@@ -3,45 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
+from src.core.gpu_lock import GpuLock
 from src.core.models import TTSProviderId
 from src.core.secrets import SecretStore
-from src.tts.base import SynthesisRequest, SynthesisResult, TTSError, TTSProvider, VoiceInfo
+from src.tts.base import TTSError, TTSProvider
 from src.tts.providers.edge_tts_provider import EdgeTTSProvider
 from src.tts.providers.elevenlabs_tts import ElevenLabsTTSProvider
 from src.tts.providers.fish_audio_tts import FishAudioTTSProvider
 from src.tts.providers.fpt_tts import FPTAiTTSProvider
 from src.tts.providers.gemini_tts import GeminiTTSProvider, GoogleCloudTTSProvider
 from src.tts.providers.local_import import LocalAudioImportProvider
+from src.tts.providers.local_rvc import LocalRVCTTSProvider
+from src.tts.providers.local_zeroshot import LocalZeroShotTTSProvider
 from src.tts.providers.minimax_tts import MiniMaxTTSProvider
 from src.tts.providers.openai_tts import OpenAITTSProvider
 from src.tts.providers.vbee_tts import VbeeTTSProvider
 from src.tts.providers.viettel_tts import ViettelAiTTSProvider
-
-
-class _PendingLocalCloneProvider:
-    """Placeholder until Pass 3 wires isolated workers/tts_clone and workers/rvc."""
-
-    requires_api_key = False
-    supports_word_timings = False
-    requires_gpu = True
-
-    def __init__(self, provider_id: str, display_name: str, supports_words: bool = False) -> None:
-        self.id = provider_id
-        self.display_name = display_name
-        self.supports_word_timings = supports_words
-
-    def list_voices(self) -> list[VoiceInfo]:
-        return [VoiceInfo(id=self.id, name="Dùng file giọng clone trên máy (Pass 3)", language="vi-VN")]
-
-    def check_credentials(self) -> tuple[bool, str]:
-        return False, "Worker clone giọng cục bộ (RTX 4050) sẽ được kích hoạt ở Pass 3."
-
-    def synthesize_segment(self, req: SynthesisRequest) -> SynthesisResult:
-        raise TTSError(
-            f"Nguồn '{self.display_name}' thuộc Pass 3 (Local Voice Clone Workers). "
-            "Hãy chuyển sang EdgeTTS / Cloud API hoặc triển khai tiếp Pass 3."
-        )
+from src.tts.worker_client import WorkerManager
 
 
 @dataclass(frozen=True)
@@ -66,17 +46,29 @@ PROVIDER_CATALOG: tuple[ProviderDescriptor, ...] = (
     ProviderDescriptor("viettel_ai", "Viettel AI TTS (Bắc/Trung/Nam)", "Cloud VN API", True, False),
     ProviderDescriptor("fish_audio", "Fish Audio (API · Reference ID)", "Cloud Clone API", True, False),
     ProviderDescriptor("minimax", "MiniMax Audio (Speech-02 HD)", "Cloud Clone API", True, False),
-    ProviderDescriptor("local_zeroshot", "Clone cục bộ Zero-Shot (.wav/.mp3) [Pass 3]", "Local Clone GPU", False, True),
-    ProviderDescriptor("local_rvc", "Clone cục bộ RVC (.pth/.index + EdgeTTS) [Pass 3]", "Local Clone GPU", False, True),
+    ProviderDescriptor("local_zeroshot", "Clone cục bộ Zero-Shot (.wav/.mp3 · GPU)", "Local Clone GPU", False, True),
+    ProviderDescriptor("local_rvc", "Clone cục bộ RVC (.pth/.index + EdgeTTS · GPU)", "Local Clone GPU", False, True),
     ProviderDescriptor("local_import", "Import file Audio có sẵn (.wav/.mp3)", "Local Utility", False, False),
 )
 
 
 class TTSRegistry:
-    """Factory creating configured TTSProvider instances bound to a SecretStore."""
+    """Factory creating configured TTSProvider instances bound to SecretStore & local workers."""
 
-    def __init__(self, secret_store: SecretStore) -> None:
+    def __init__(
+        self,
+        secret_store: SecretStore,
+        *,
+        worker_manager: WorkerManager | None = None,
+        gpu_lock: GpuLock | None = None,
+        cache_dir: Path | None = None,
+        ffmpeg_path: str | None = None,
+    ) -> None:
         self._secrets = secret_store
+        self._workers = worker_manager
+        self._gpu_lock = gpu_lock or GpuLock()
+        self._cache_dir = cache_dir or (Path.cwd() / "cache")
+        self._ffmpeg_path = ffmpeg_path
 
     def list_descriptors(self) -> list[ProviderDescriptor]:
         return list(PROVIDER_CATALOG)
@@ -105,11 +97,18 @@ class TTSRegistry:
         if provider_id == "local_import":
             return LocalAudioImportProvider()
         if provider_id == "local_zeroshot":
-            return _PendingLocalCloneProvider(
-                "local_zeroshot", "Clone cục bộ Zero-Shot (.wav/.mp3)"
+            workers = self._workers or WorkerManager(Path.cwd())
+            return LocalZeroShotTTSProvider(
+                worker_manager=workers,
+                gpu_lock=self._gpu_lock,
+                cache_dir=self._cache_dir,
+                ffmpeg_path=self._ffmpeg_path,
             )
         if provider_id == "local_rvc":
-            return _PendingLocalCloneProvider(
-                "local_rvc", "Clone cục bộ RVC (.pth/.index + EdgeTTS)", supports_words=True
+            workers = self._workers or WorkerManager(Path.cwd())
+            return LocalRVCTTSProvider(
+                worker_manager=workers,
+                gpu_lock=self._gpu_lock,
+                ffmpeg_path=self._ffmpeg_path,
             )
         raise TTSError(f"Không nhận diện được TTS provider: {provider_id}")
