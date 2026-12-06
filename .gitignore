@@ -1,0 +1,47 @@
+# Python & uv
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+workers/*/.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+
+# Environment & Secrets (NEVER commit API keys)
+.env
+.env.*
+secrets.json
+*.key
+
+# Local Data, Projects, Models & Media Artifacts
+data/
+projects/
+models/
+cache/
+exports/
+*.db
+*.db-journal
+*.db-wal
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.pth
+*.index
+*.onnx
+*.safetensors
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+*.log
