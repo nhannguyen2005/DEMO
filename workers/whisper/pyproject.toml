@@ -14,3 +14,4 @@ whisper = [
 
 [tool.uv]
 package = false
+

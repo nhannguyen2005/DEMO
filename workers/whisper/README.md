@@ -8,3 +8,4 @@ Worker Python 3.11 tách biệt cho căn chỉnh phụ đề tiếng Việt mứ
 uv sync --python 3.11 --project workers/whisper
 uv pip install --python workers/whisper/.venv/Scripts/python.exe faster-whisper
 ```
+

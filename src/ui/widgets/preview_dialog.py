@@ -125,3 +125,4 @@ class PreviewDialog(QDialog):
     def closeEvent(self, event: QCloseEvent) -> None:
         self._player.stop()
         super().closeEvent(event)
+

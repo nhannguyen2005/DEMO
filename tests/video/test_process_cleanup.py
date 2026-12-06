@@ -69,3 +69,4 @@ def test_video_encoder_cancel_stops_real_ffmpeg_and_cleans_partial_output(tmp_pa
     timer_thread.join(timeout=2.0)
     assert not encoder._active_procs
     assert not out_mp4.exists()
+

@@ -110,3 +110,4 @@ def probe_media(media_path: Path, ffprobe_path: str, *, timeout_sec: float = 15.
         audio_codec=audio_codec,
         is_image=is_image,
     )
+

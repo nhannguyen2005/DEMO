@@ -40,6 +40,7 @@ exports/
 *.safetensors
 
 # IDE & OS
+.claude/
 .vscode/
 .idea/
 Thumbs.db

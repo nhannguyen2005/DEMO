@@ -120,3 +120,4 @@ def escape_ffmpeg_drawtext(text: str) -> str:
     cleaned = cleaned.replace("'", r"\'")
     cleaned = cleaned.replace("%", r"%%")
     return cleaned
+

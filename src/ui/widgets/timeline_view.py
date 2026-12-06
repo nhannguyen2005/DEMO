@@ -577,3 +577,4 @@ class TimelineView(QGraphicsView):
         for local_path in paths:
             self.file_dropped_on_track.emit(track_kind, local_path, drop_ms)
         event.acceptProposedAction()
+

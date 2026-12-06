@@ -196,3 +196,4 @@ def render_quick_preview(
     )
     encoder = VideoEncoder(ffmpeg_path=ffmpeg_path, gpu_lock=gpu_lock)
     return encoder.render(spec, progress_cb=progress_cb, cancel_check=cancel_check)
+

@@ -106,3 +106,4 @@ def probe_ffmpeg_capabilities(
         has_libx264=has_libx264,
         has_libass=has_libass,
     )
+

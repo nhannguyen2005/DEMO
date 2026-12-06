@@ -138,3 +138,4 @@ def test_slice_subtitle_cues_for_quick_preview_shifts_timestamps_accurately() ->
     assert shifted[0].end_ms == 4000
     assert shifted[0].words[0].start_ms == 500
     assert shifted[0].words[0].end_ms == 2000
+

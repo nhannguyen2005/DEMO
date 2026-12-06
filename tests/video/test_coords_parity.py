@@ -81,3 +81,4 @@ def test_escape_ffmpeg_drawtext_escapes_special_chars() -> None:
     assert r"\:" in escaped
     assert "%%" in escaped
     assert r"\'" in escaped
+

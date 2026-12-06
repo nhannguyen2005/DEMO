@@ -447,3 +447,4 @@ def build_ffmpeg_command(
 
     cmd.append(str(spec.output_path))
     return cmd
+

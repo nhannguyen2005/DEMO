@@ -107,3 +107,4 @@ def test_real_2s_nvenc_or_x264_quick_preview_with_logo_bgm_vietnamese_ass_and_py
         rgb = grabber.grab_rgb(500, target_width=360, target_height=640)
         assert rgb.shape == (640, 360, 3)
         assert rgb.dtype.name == "uint8"
+
