@@ -78,3 +78,49 @@ def test_gemini_client_disables_invalid_key_and_supports_cancel() -> None:
     with pytest.raises(NoAvailableGeminiKeyError):
         GeminiKeyPool([])
 
+
+def test_gemini_client_auto_falls_back_when_retired_model_404_recommends_replacement() -> None:
+    clock = _FakeClock()
+    pool = GeminiKeyPool(["key-1"], clock=clock)
+    tried: list[str] = []
+
+    def fake_sdk(*, api_key: str, model: str, **_: object) -> GenerationResult:
+        tried.append(model)
+        if model == "gemini-2.5-flash":
+            raise RuntimeError(
+                "404 NOT_FOUND. {'error': {'code': 404, 'message': "
+                "'This model models/gemini-2.5-flash is no longer available to new users. "
+                "Please update your code to use models/gemini-3.5-flash-lite for the latest features.'}}"
+            )
+        return GenerationResult(text="Dịch tự động thành công", model=model)
+
+    client = GeminiClient(pool, sdk_caller=fake_sdk, sleep_fn=clock.sleep)
+    res = client.generate(prompt="hello", system_instruction="sys", model="models/gemini-2.5-flash")
+
+    assert res.text == "Dịch tự động thành công"
+    assert res.model == "gemini-3.5-flash-lite"
+    assert tried == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+    assert clock.now == 0.0
+
+
+def test_gemini_client_fails_fast_on_unknown_model_404_without_retrying() -> None:
+    clock = _FakeClock()
+    pool = GeminiKeyPool(["key-1"], clock=clock)
+    attempts = 0
+
+    def fake_sdk(*, api_key: str, model: str, **_: object) -> GenerationResult:
+        nonlocal attempts
+        attempts += 1
+        raise RuntimeError(
+            "404 NOT_FOUND: models/gemini-3.5 is not found for API version v1, "
+            "or is not supported for generateContent."
+        )
+
+    client = GeminiClient(pool, max_attempts=6, sdk_caller=fake_sdk, sleep_fn=clock.sleep)
+    with pytest.raises(RuntimeError, match="Tải model"):
+        client.generate(prompt="hello", system_instruction="sys", model="gemini-3.5")
+
+    assert attempts == 1
+    assert clock.now == 0.0
+
+

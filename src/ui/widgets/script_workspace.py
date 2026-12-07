@@ -42,14 +42,23 @@ from src.ai.pipeline import (
     compute_diff_summary,
 )
 from src.app.container import AppContainer
-from src.core.api_probe import ApiCheckResult, check_gemini_key_pool, format_check_results
+from src.core.api_probe import (
+    ApiCheckResult,
+    check_gemini_key_pool,
+    format_check_results,
+    list_gemini_models,
+)
 from src.core.models import AIConfig, GlossaryEntry, RewriteLevel, Segment
 
 DEFAULT_GEMINI_MODELS: tuple[str, ...] = (
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash",
-    "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-pro-latest",
+    "gemini-3.1-pro-preview",
 )
 
 REWRITE_LEVEL_ITEMS: tuple[tuple[str, RewriteLevel], ...] = (
@@ -109,12 +118,14 @@ class ScriptWorkspace(QWidget):
         *,
         generator_factory: Callable[[], TextGenerator] | None = None,
         api_checker: Callable[[list[str]], list[ApiCheckResult]] | None = None,
+        model_lister: Callable[[str], list[str]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._container = container
         self._generator_factory = generator_factory
         self._api_checker = api_checker or check_gemini_key_pool
+        self._model_lister = model_lister or list_gemini_models
         self._glossary_store = GlossaryStore()
         self._glossary_entries: list[GlossaryEntry] = []
         self._pending_suggestions: list[GlossaryEntry] = []
@@ -167,9 +178,14 @@ class ScriptWorkspace(QWidget):
         self._model_combo.setEditable(True)
         for model_name in DEFAULT_GEMINI_MODELS:
             self._model_combo.addItem(model_name)
-        self._model_combo.setMinimumWidth(165)
+        self._model_combo.setMinimumWidth(185)
         self._model_combo.currentTextChanged.connect(self._sync_config_to_project)
         row1.addWidget(self._model_combo)
+
+        self._load_models_btn = QPushButton("Tải model")
+        self._load_models_btn.setToolTip("Lấy danh sách model Gemini đang hoạt động từ API key của bạn (0 token)")
+        self._load_models_btn.clicked.connect(self.refresh_gemini_models)
+        row1.addWidget(self._load_models_btn)
 
         row1.addWidget(QLabel("Tránh bản quyền:"))
         self._rewrite_combo = QComboBox()
@@ -798,6 +814,7 @@ class ScriptWorkspace(QWidget):
         for btn in (
             self._import_btn,
             self._clean_cn_btn,
+            self._load_models_btn,
             self._check_api_btn,
             self._translate_btn,
             self._rewrite_btn,
@@ -835,6 +852,27 @@ class ScriptWorkspace(QWidget):
         if self._running:
             self._cancel_event.set()
             self._progress_label.setText("Đang hủy tác vụ AI...")
+
+    def refresh_gemini_models(self) -> None:
+        """Asynchronously fetch live text generateContent models enabled for the saved Gemini key."""
+        keys = self._container.secret_store.get_gemini_keys()
+        if not keys:
+            QMessageBox.warning(
+                self,
+                "Thiếu Gemini API Key",
+                "Hãy nhập Gemini API Key trong Cài đặt → Gemini AI Keys trước khi tải danh sách model.",
+            )
+            return
+
+        def _work(
+            _progress_cb: Callable[[PipelineProgress], None],
+            _cancel_check: Callable[[], bool],
+        ) -> list[str]:
+            return self._model_lister(keys[0])
+
+        self._start_background_task(
+            "list_models", _work, "Đang tải danh sách model Gemini từ API..."
+        )
 
     def check_gemini_connection(self, *, show_dialog: bool = True) -> None:
         """Asynchronously probe all saved Gemini API keys without billing tokens."""
@@ -946,6 +984,29 @@ class ScriptWorkspace(QWidget):
 
     def _on_worker_finished(self, task_name: str, payload: Any) -> None:
         self._active_worker = None
+        if task_name == "list_models":
+            models: list[str] = payload
+            if models:
+                prev = self._model_combo.currentText().strip()
+                self._syncing_ui = True
+                try:
+                    self._model_combo.clear()
+                    for m in models:
+                        self._model_combo.addItem(m)
+                    if prev in models and not prev.startswith("gemini-2."):
+                        self._model_combo.setCurrentText(prev)
+                    else:
+                        self._model_combo.setCurrentIndex(0)
+                finally:
+                    self._syncing_ui = False
+                self._sync_config_to_project()
+                msg = f"Hoàn thành: Đã tải {len(models)} model Gemini (đang chọn: {self._model_combo.currentText()})"
+            else:
+                msg = "Không tìm thấy model generateContent nào trên API key này."
+            self._set_running(False, msg)
+            self.status_message.emit(msg)
+            return
+
         if task_name == "check_api":
             results: list[ApiCheckResult] = payload
             all_ok, summary_text = format_check_results(results)

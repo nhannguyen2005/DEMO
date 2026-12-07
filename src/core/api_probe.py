@@ -145,6 +145,92 @@ def check_gemini_key_pool(
     return results
 
 
+_NON_TEXT_MODEL_TOKENS: tuple[str, ...] = (
+    "-tts",
+    "-image",
+    "embedding",
+    "-live",
+    "transcribe",
+    "robotics",
+    "computer-use",
+    "nano-banana",
+    "native-audio",
+    "decision",
+    "customtools",
+)
+
+_PREFERRED_MODEL_ORDER: tuple[str, ...] = (
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-pro-latest",
+    "gemini-3.1-pro-preview",
+    "gemini-3.1-flash-lite",
+)
+
+
+def list_gemini_models(
+    api_key: str,
+    *,
+    timeout_sec: float = 12.0,
+    http_client: httpx.Client | None = None,
+) -> list[str]:
+    """Fetch available text generateContent Gemini model IDs for an API key (0 tokens billed)."""
+    key = api_key.strip()
+    if not key:
+        raise ValueError("Chưa nhập Gemini API Key để tải danh sách model.")
+
+    client = http_client or httpx.Client(timeout=timeout_sec)
+    close_after = http_client is None
+    try:
+        resp = client.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            params={"pageSize": 100},
+            headers={"x-goog-api-key": key},
+        )
+        if resp.status_code in {401, 403}:
+            raise RuntimeError(f"Gemini API Key không hợp lệ (HTTP {resp.status_code}).")
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Không tải được danh sách model Gemini (HTTP {resp.status_code}).")
+
+        raw_models = resp.json().get("models") or []
+    finally:
+        if close_after:
+            client.close()
+
+    discovered: list[str] = []
+    for entry in raw_models:
+        if not isinstance(entry, dict):
+            continue
+        methods = entry.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        raw_name = str(entry.get("name", "")).strip()
+        model_id = raw_name.removeprefix("models/")
+        if not model_id.startswith("gemini-"):
+            continue
+        lower = model_id.lower()
+        if any(tok in lower for tok in _NON_TEXT_MODEL_TOKENS):
+            continue
+        if model_id not in discovered:
+            discovered.append(model_id)
+
+    rank = {name: idx for idx, name in enumerate(_PREFERRED_MODEL_ORDER)}
+    # Put preferred active models first, newer 3.x/4.x next, and legacy 2.x at the bottom.
+    discovered.sort(
+        key=lambda m: (
+            0 if m in rank else (2 if m.startswith("gemini-2.") else 1),
+            rank.get(m, 999),
+            m,
+        )
+    )
+    return discovered
+
+
 TTS_PROBE_SERVICES: tuple[tuple[str, str], ...] = (
     ("elevenlabs", "ElevenLabs"),
     ("openai_tts", "OpenAI TTS"),

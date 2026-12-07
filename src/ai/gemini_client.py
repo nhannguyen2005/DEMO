@@ -8,7 +8,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from src.ai.key_pool import GeminiKeyPool, is_auth_error, is_rate_limit_error
+from src.ai.key_pool import (
+    GeminiKeyPool,
+    extract_recommended_model,
+    is_auth_error,
+    is_model_not_found_error,
+    is_rate_limit_error,
+)
 
 logger = logging.getLogger("audio_story_studio.ai.gemini")
 
@@ -53,14 +59,27 @@ def _default_sdk_call(
     from google.genai import types
 
     client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            temperature=temperature,
-        ),
-    )
+    cfg_kwargs: dict[str, Any] = {"system_instruction": system_instruction}
+    if temperature is not None:
+        cfg_kwargs["temperature"] = temperature
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(**cfg_kwargs),
+        )
+    except Exception as exc:
+        # Newer Gemini 3.5+ flash-lite models may reject custom temperature values with 400.
+        if "temperature" in str(exc).lower() and "temperature" in cfg_kwargs:
+            logger.info("Model %s rejected custom temperature; retrying with default temperature.", model)
+            cfg_kwargs.pop("temperature", None)
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(**cfg_kwargs),
+            )
+        else:
+            raise
     text = (getattr(response, "text", None) or "").strip()
     usage: Any = getattr(response, "usage_metadata", None)
     input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -98,6 +117,8 @@ class GeminiClient:
         temperature: float = 0.4,
         cancel_check: Callable[[], bool] | None = None,
     ) -> GenerationResult:
+        active_model = model.strip().removeprefix("models/")
+        tried_models: set[str] = {active_model}
         last_error: Exception | None = None
         attempts_budget = max(self._max_attempts, self._key_pool.total_keys * 2)
 
@@ -113,7 +134,7 @@ class GeminiClient:
             try:
                 result = self._sdk_caller(
                     api_key=api_key,
-                    model=model,
+                    model=active_model,
                     prompt=prompt,
                     system_instruction=system_instruction,
                     temperature=temperature,
@@ -133,6 +154,23 @@ class GeminiClient:
                             "Vui lòng kiểm tra lại key trong Cài đặt."
                         ) from exc
                     continue
+
+                if is_model_not_found_error(exc):
+                    recommended = extract_recommended_model(exc)
+                    if recommended and recommended not in tried_models:
+                        logger.warning(
+                            "Gemini model '%s' is retired/unavailable (404); auto-switching to recommended '%s'.",
+                            active_model,
+                            recommended,
+                        )
+                        active_model = recommended
+                        tried_models.add(recommended)
+                        continue
+                    raise RuntimeError(
+                        f"Model '{active_model}' không tồn tại hoặc đã ngừng hỗ trợ trên API key này (404). "
+                        "Hãy bấm nút 'Tải model' cạnh ô Model để chọn model đang hoạt động "
+                        "(VD: gemini-3.5-flash-lite, gemini-flash-latest, gemini-3.8-flash)."
+                    ) from exc
 
                 if is_rate_limit_error(exc):
                     delay = self._key_pool.mark_rate_limited(api_key)

@@ -101,7 +101,7 @@ class ScriptSource(BaseModel):
 class AIConfig(_StrictDomainModel):
     """Gemini translation, copyright-safe rewrite, and audio-polishing settings."""
 
-    model: str = Field(default="gemini-2.5-flash", min_length=1)
+    model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
     rewrite_level: RewriteLevel = "medium"
     storytelling_style: str = "kể chuyện đêm khuya truyền cảm"
     glossary_path: str = Field(default="glossary.json", min_length=1)

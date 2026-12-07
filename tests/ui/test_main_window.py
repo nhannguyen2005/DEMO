@@ -91,11 +91,17 @@ def test_main_window_workspaces_project_lifecycle_and_settings(
             ApiCheckResult("Gemini Key #1", True, "ok", 80, "Kết nối thành công (80 ms).")
             for _ in keys
         ],
+        model_lister=lambda _key: ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.8-flash"],
     )
     qtbot.addWidget(script_ws)
     script_ws.check_gemini_connection(show_dialog=False)
     qtbot.waitUntil(lambda: not script_ws._running, timeout=5_000)
     assert "2/2 Gemini Key" in script_ws._progress_label.text()
+
+    script_ws.refresh_gemini_models()
+    qtbot.waitUntil(lambda: not script_ws._running, timeout=5_000)
+    assert script_ws._model_combo.count() == 3
+    assert script_ws._model_combo.currentText() == "gemini-3.5-flash-lite"
 
     container.shutdown()
 

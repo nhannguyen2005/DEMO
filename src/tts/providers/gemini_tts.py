@@ -97,7 +97,7 @@ class GeminiTTSProvider:
         self,
         secret_store: SecretStore,
         *,
-        default_model: str = "gemini-2.5-flash-preview-tts",
+        default_model: str = "gemini-3.8-flash-tts",
         sdk_caller: Callable[..., tuple[bytes, str]] = _default_gemini_tts_call,
     ) -> None:
         self._secrets = secret_store

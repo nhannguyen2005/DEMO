@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -51,6 +52,39 @@ def is_auth_error(exc: Exception) -> bool:
         token in msg
         for token in ("api_key_invalid", "invalid api key", "permission_denied", "unauthorized")
     )
+
+
+_RECOMMENDED_MODEL_RE = re.compile(
+    r"(?:use|switch to|migrate to)\s+(?:models/)?([a-z0-9][a-z0-9._-]*)",
+    re.IGNORECASE,
+)
+
+
+def is_model_not_found_error(exc: Exception) -> bool:
+    """Detect permanent 404 / retired / unsupported Gemini model errors (never transient)."""
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 404:
+        return True
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "404 not_found",
+            "not_found",
+            "is not found for api version",
+            "is no longer available",
+            "not supported for generatecontent",
+        )
+    )
+
+
+def extract_recommended_model(exc: Exception) -> str | None:
+    """Extract a replacement model ID if Google's 404 error message explicitly recommends one."""
+    match = _RECOMMENDED_MODEL_RE.search(str(exc))
+    if not match:
+        return None
+    candidate = match.group(1).strip().rstrip(".,;:")
+    return candidate if candidate.startswith("gemini-") else None
 
 
 class GeminiKeyPool:

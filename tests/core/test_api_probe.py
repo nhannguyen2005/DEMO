@@ -11,6 +11,7 @@ from src.core.api_probe import (
     check_gemini_key_pool,
     check_tts_api_credentials,
     format_check_results,
+    list_gemini_models,
 )
 from src.core.secrets import SecretKey
 
@@ -132,4 +133,29 @@ def test_check_tts_api_credentials_across_all_cloud_providers() -> None:
         )
         assert bad_mm.ok is False
         assert bad_mm.status == "auth_error"
+
+
+def test_list_gemini_models_filters_non_text_and_orders_active_models_first() -> None:
+    payload = {
+        "models": [
+            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.8-flash-tts", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3-pro-image", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-embedding-2", "supportedGenerationMethods": ["embedContent"]},
+            {"name": "models/gemini-3.8-live", "supportedGenerationMethods": ["bidiGenerateContent"]},
+            {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-flash-latest", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+        ]
+    }
+    with _mock_client(lambda _req: httpx.Response(200, json=payload)) as client:
+        models = list_gemini_models("AIzaSyValidKey1234567890", http_client=client)
+
+    assert models == [
+        "gemini-3.5-flash-lite",
+        "gemini-flash-latest",
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+    ]
+
 
