@@ -21,10 +21,28 @@ class _KeyState:
     invalid: bool = False
 
 
-def is_rate_limit_error(exc: Exception) -> bool:
-    """Detect Gemini 429 / quota / transient overload errors."""
+def is_overload_503_error(exc: Exception) -> bool:
+    """Detect server-side 503 / UNAVAILABLE / high-demand spikes for a specific model."""
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    if code in {429, 503}:
+    if code == 503:
+        return True
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "503",
+            "unavailable",
+            "high demand",
+            "overloaded",
+            "temporarily unavailable",
+        )
+    )
+
+
+def is_rate_limit_error(exc: Exception) -> bool:
+    """Detect Gemini 429 / per-key quota rate-limit errors (distinct from 503 model overload)."""
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 429:
         return True
     msg = str(exc).lower()
     return any(
@@ -35,9 +53,6 @@ def is_rate_limit_error(exc: Exception) -> bool:
             "rate limit",
             "quota",
             "too many requests",
-            "503",
-            "unavailable",
-            "overloaded",
         )
     )
 

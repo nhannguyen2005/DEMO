@@ -13,10 +13,22 @@ from src.ai.key_pool import (
     extract_recommended_model,
     is_auth_error,
     is_model_not_found_error,
+    is_overload_503_error,
     is_rate_limit_error,
 )
 
 logger = logging.getLogger("audio_story_studio.ai.gemini")
+
+# Healthy Flash-tier fallback chain used automatically when the selected model hits 503 high demand.
+DEFAULT_FALLBACK_MODELS: tuple[str, ...] = (
+    "gemini-flash-latest",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-flash-lite-latest",
+    "gemini-3.1-flash-lite",
+)
 
 
 class GenerationCancelledError(RuntimeError):
@@ -100,13 +112,22 @@ class GeminiClient:
         key_pool: GeminiKeyPool,
         *,
         max_attempts: int = 6,
+        fallback_models: tuple[str, ...] = DEFAULT_FALLBACK_MODELS,
         sdk_caller: Callable[..., GenerationResult] = _default_sdk_call,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> None:
         self._key_pool = key_pool
         self._max_attempts = max(1, max_attempts)
+        self._fallback_models = tuple(fallback_models)
         self._sdk_caller = sdk_caller
         self._sleep = sleep_fn
+
+    def _next_fallback_model(self, tried_models: set[str]) -> str | None:
+        for candidate in self._fallback_models:
+            clean = candidate.strip().removeprefix("models/")
+            if clean and clean not in tried_models:
+                return clean
+        return None
 
     def generate(
         self,
@@ -117,10 +138,18 @@ class GeminiClient:
         temperature: float = 0.4,
         cancel_check: Callable[[], bool] | None = None,
     ) -> GenerationResult:
-        active_model = model.strip().removeprefix("models/")
+        requested_model = model.strip().removeprefix("models/")
+        active_model = requested_model
         tried_models: set[str] = {active_model}
+        overloaded_count_for_model = 0
+        switched_due_to_overload = False
         last_error: Exception | None = None
-        attempts_budget = max(self._max_attempts, self._key_pool.total_keys * 2)
+        attempts_budget = max(
+            self._max_attempts,
+            self._key_pool.total_keys * 2,
+            len(self._fallback_models) * 2 + 2,
+        )
+        rate_limit_attempts = 0
 
         for attempt in range(1, attempts_budget + 1):
             if cancel_check and cancel_check():
@@ -165,19 +194,66 @@ class GeminiClient:
                         )
                         active_model = recommended
                         tried_models.add(recommended)
+                        overloaded_count_for_model = 0
                         continue
+                    if switched_due_to_overload:
+                        # A fallback candidate wasn't enabled on this account; skip to next fallback.
+                        nxt = self._next_fallback_model(tried_models)
+                        if nxt is not None:
+                            logger.warning(
+                                "Fallback model '%s' unavailable (404); trying next fallback '%s'.",
+                                active_model,
+                                nxt,
+                            )
+                            active_model = nxt
+                            tried_models.add(nxt)
+                            overloaded_count_for_model = 0
+                            continue
                     raise RuntimeError(
                         f"Model '{active_model}' không tồn tại hoặc đã ngừng hỗ trợ trên API key này (404). "
                         "Hãy bấm nút 'Tải model' cạnh ô Model để chọn model đang hoạt động "
                         "(VD: gemini-3.5-flash-lite, gemini-flash-latest, gemini-3.8-flash)."
                     ) from exc
 
+                if is_overload_503_error(exc):
+                    overloaded_count_for_model += 1
+                    # Retry primary model once briefly; if still 503 high demand, fail over immediately!
+                    if overloaded_count_for_model == 1 and not switched_due_to_overload:
+                        logger.warning(
+                            "Gemini model '%s' returned 503 high demand; retrying once after 1.5s.",
+                            active_model,
+                        )
+                        self._sleep_with_cancel(1.5, cancel_check)
+                        continue
+
+                    nxt = self._next_fallback_model(tried_models)
+                    if nxt is not None:
+                        logger.warning(
+                            "Gemini model '%s' overloaded (503 UNAVAILABLE); auto-failing over to '%s'.",
+                            active_model,
+                            nxt,
+                        )
+                        active_model = nxt
+                        tried_models.add(nxt)
+                        overloaded_count_for_model = 0
+                        switched_due_to_overload = True
+                        continue
+
+                    raise RuntimeError(
+                        f"Máy chủ Google Gemini đang quá tải cao điểm (503 UNAVAILABLE) trên các model "
+                        f"({', '.join(sorted(tried_models))}). Vui lòng thử lại sau 30–60 giây hoặc "
+                        "chọn model khác bằng nút 'Tải model'."
+                    ) from exc
+
                 if is_rate_limit_error(exc):
+                    rate_limit_attempts += 1
+                    if rate_limit_attempts >= max(self._max_attempts, self._key_pool.total_keys * 2):
+                        break
                     delay = self._key_pool.mark_rate_limited(api_key)
                     logger.warning(
                         "Gemini rate-limited (attempt %d/%d); rotating key (cooldown %.1fs).",
-                        attempt,
-                        attempts_budget,
+                        rate_limit_attempts,
+                        max(self._max_attempts, self._key_pool.total_keys * 2),
                         delay,
                     )
                     continue

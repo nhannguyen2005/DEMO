@@ -124,3 +124,58 @@ def test_gemini_client_fails_fast_on_unknown_model_404_without_retrying() -> Non
     assert clock.now == 0.0
 
 
+def test_gemini_client_fails_over_to_backup_model_on_503_high_demand() -> None:
+    clock = _FakeClock()
+    pool = GeminiKeyPool(["key-1"], base_backoff_sec=10.0, clock=clock)
+    tried: list[str] = []
+
+    def fake_sdk(*, api_key: str, model: str, **_: object) -> GenerationResult:
+        tried.append(model)
+        if model == "gemini-3.5-flash-lite":
+            raise RuntimeError(
+                "503 UNAVAILABLE. {'error': {'code': 503, 'message': "
+                "'This model is currently experiencing high demand. Spikes in demand are usually temporary.', "
+                "'status': 'UNAVAILABLE'}}"
+            )
+        if model == "gemini-flash-latest":
+            raise RuntimeError("404 NOT_FOUND: model unavailable on this tier")
+        return GenerationResult(text="Dịch mượt sau failover 503", model=model)
+
+    client = GeminiClient(
+        pool,
+        fallback_models=("gemini-flash-latest", "gemini-3.8-flash"),
+        sdk_caller=fake_sdk,
+        sleep_fn=clock.sleep,
+    )
+    res = client.generate(prompt="hello", system_instruction="sys", model="gemini-3.5-flash-lite")
+
+    assert res.text == "Dịch mượt sau failover 503"
+    assert res.model == "gemini-3.8-flash"
+    # Retries primary once (1.5s), fails over to gemini-flash-latest (404 skipped), succeeds on gemini-3.8-flash!
+    assert tried == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-flash-latest",
+        "gemini-3.8-flash",
+    ]
+    assert clock.now == pytest.approx(1.5)
+
+
+def test_gemini_client_raises_clear_503_error_when_all_fallback_models_overloaded() -> None:
+    clock = _FakeClock()
+    pool = GeminiKeyPool(["key-1"], clock=clock)
+
+    def fake_sdk(*, api_key: str, model: str, **_: object) -> GenerationResult:
+        raise RuntimeError("503 UNAVAILABLE: high demand")
+
+    client = GeminiClient(
+        pool,
+        fallback_models=("gemini-3.8-flash",),
+        sdk_caller=fake_sdk,
+        sleep_fn=clock.sleep,
+    )
+    with pytest.raises(RuntimeError, match="503 UNAVAILABLE"):
+        client.generate(prompt="hello", system_instruction="sys", model="gemini-3.5-flash-lite")
+
+
+
